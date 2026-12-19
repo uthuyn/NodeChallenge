@@ -77,7 +77,7 @@
     "@testcontainers/rabbitmq": "^12.2.3",
     "@testcontainers/redis": "^12.2.3",
     "@types/k6": "^2.4.1",
-    "@types/node": "^24.19.5",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
