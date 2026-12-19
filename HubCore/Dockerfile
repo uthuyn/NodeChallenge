@@ -4,7 +4,7 @@
 #   runtime  the API, production dependencies only, non-root
 #   worker   the background worker (used with Kafka, D-27)
 
-FROM node:24-bookworm-slim AS build
+FROM node:25-bookworm-slim AS build
 WORKDIR /app
 RUN corepack enable
 # Manifests and the Prisma schema first, so the dependency layer is cached until they change
@@ -19,7 +19,7 @@ FROM build AS prod-deps
 # Native modules are already built in `build`; pruning must not run install scripts again.
 RUN pnpm prune --prod --ignore-scripts
 
-FROM node:24-bookworm-slim AS runtime
+FROM node:25-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=prod-deps /app/package.json ./
