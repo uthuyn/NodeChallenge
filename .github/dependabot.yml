@@ -17,3 +17,7 @@ updates:
   - package-ecosystem: docker
     directories: [/HubCore, /HubWeb]
     schedule: { interval: weekly }
+    # Node stays on the LTS line (24); a new major is a deliberate upgrade, and odd majors (25, 27) never get LTS (D-22).
+    ignore:
+      - dependency-name: node
+        update-types: [version-update:semver-major]

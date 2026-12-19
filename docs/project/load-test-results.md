@@ -155,4 +155,4 @@ the limit.
   memory in phase 3 and the top stress step. Its results were deleted before this run; the numbers that both runs
   measured agree within noise (phase 1 then: 65.7 req/s, preview p95 8.6 ms, confirm p95 41.5 ms).
 - **Raw files** of this run: `HubCore/load/results/` (k6 summary, SQL checks, resource samples every 10 s, limits).
-  They are git-ignored; the sync to the dev box no longer deletes them (AI log #40).
+  They are committed with the repository; the sync to the dev box no longer deletes them (AI log #40).

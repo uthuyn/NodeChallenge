@@ -1,0 +1,13 @@
+ Container hub-k6-run-bab1b2fcae24 Creating 
+ Container hub-k6-run-bab1b2fcae24 Created 
+time="2026-12-19T11:34:10Z" level=info msg="contention: LOAD-0001 full_service at 2026-12-26T10:00:00.000Z, 2026-12-26T10:15:00.000Z, 2026-12-26T10:30:00.000Z, 2026-12-26T10:45:00.000Z, 2026-12-26T11:00:00.000Z; freed 0 left over" source=console
+
+== S4 contention 200 users on 5 overlapping starts: 53722 requests in 302s (177.7/s), failed 0.000 %, dropped iterations 0
+   confirmed 163, conflicts 53085, replays 0, cancelled 163, invalid previews 0, checks 100.00 %
+   endpoint               count     p50 ms   p95 ms   p99 ms   max ms
+   all (expected)          53722     1089.0   1513.4   1905.2   3958.0
+   cancel                    163      540.6    796.2    912.0   2526.9
+   confirm                 53248     1091.5   1514.5   1906.6   3958.0
+   PASS http_req_failed rate==0
+   PASS checks rate==1
+RESULT {"run":"S4 contention 200 users on 5 overlapping starts","durationS":302,"requests":53722,"rps":177.7,"failedRate":0,"dropped":0,"confirmed":163,"conflicts":53085,"replays":0,"cancelled":163,"invalidPreviews":0,"checksRate":1,"endpoints":[{"name":"all (expected)","count":53722,"p50":1089.0302755,"p95":1513.4487919999997,"p99":1905.2350046400006,"max":3957.991004},{"name":"cancel","count":163,"p50":540.612829,"p95":796.1807368,"p99":912.0297513599999,"max":2526.855308},{"name":"confirm","count":53248,"p50":1091.4813445,"p95":1514.4746991999996,"p99":1906.5507105299998,"max":3957.991004}],"thresholds":[{"metric":"http_req_duration{name:dealerships}","threshold":"max>=0","ok":true},{"metric":"http_req_duration{name:service-types}","threshold":"max>=0","ok":true},{"metric":"http_req_duration{name:vehicles}","threshold":"max>=0","ok":true},{"metric":"http_req_duration{name:preview}","threshold":"max>=0","ok":true},{"metric":"http_req_duration{name:list}","threshold":"max>=0","ok":true},{"metric":"http_req_duration{name:confirm}","threshold":"max>=0","ok":true},{"metric":"http_req_duration{name:replay}","threshold":"max>=0","ok":true},{"metric":"http_req_duration{name:cancel}","threshold":"max>=0","ok":true},{"metric":"http_req_failed","threshold":"rate==0","ok":true},{"metric":"checks","threshold":"rate==1","ok":true}]}

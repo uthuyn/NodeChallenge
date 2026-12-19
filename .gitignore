@@ -30,4 +30,4 @@ playwright-report/
 .forbidden-words
 
 # k6 raw results (summaries go into docs/project/load-test-results.md)
-HubCore/load/results/
+# HubCore/load/results/

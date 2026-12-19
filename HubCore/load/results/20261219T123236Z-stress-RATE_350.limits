@@ -1,0 +1,2 @@
+/hub-api-1 image=hub-api cpus=1000000000 memory=1073741824 cpuset=1
+/hub-postgres-1 image=postgres:18 cpus=2000000000 memory=1073741824 cpuset=2,3

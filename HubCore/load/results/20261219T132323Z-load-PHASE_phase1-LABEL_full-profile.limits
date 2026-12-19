@@ -1,0 +1,6 @@
+/hub-api-1 image=hub-api cpus=1000000000 memory=1073741824 cpuset=1
+/hub-kafka-1 image=apache/kafka:4.3.0 cpus=500000000 memory=805306368 cpuset=4
+/hub-postgres-1 image=postgres:18 cpus=2000000000 memory=1073741824 cpuset=2,3
+/hub-rabbitmq-1 image=rabbitmq:4-management cpus=500000000 memory=402653184 cpuset=4
+/hub-redis-1 image=redis:8-alpine cpus=250000000 memory=67108864 cpuset=4
+/hub-worker-1 image=hub-worker cpus=500000000 memory=536870912 cpuset=5

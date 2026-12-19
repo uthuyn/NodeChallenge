@@ -383,18 +383,6 @@ to verify. The dated record of what I asked, what the agent did and what I chang
 - **Review.** A read-only reviewer agent ([.claude/agents/reviewer.md](.claude/agents/reviewer.md)) checks the code
   against the docs, rules and error catalog; its findings and what was done about them are in the log.
 
-### What that caught (examples from the log)
-| What went wrong | How it was caught |
-|---|---|
-| The agent's locking design locked rows in tables that, after my module split, scheduling no longer owned | Reviewing the knock-on effects of a design change; replaced by advisory locks + exclusion constraints |
-| A route `/{id}:cancel` silently became one parameter called `id::cancel` in Fastify | A spike before building on it |
-| A booking event was marked sent but never reached Kafka. The agent's first theory (unchecked error codes) was wrong | Reading the client's source disproved it; the cause was a dev server the agent had left running with an in-memory relay. Now an operating rule (D-27) |
-| The agent's first diagnosis of missing `traceId` in logs was wrong, and its "fix" did nothing | A mutation check showed the change was not needed; removed |
-| The date library sent `09:00+01:00` instead of UTC; the API accepted it, so nothing failed loudly | UI tests comparing exact instants |
-| A double-click test passed even with both double-click guards removed: the mock answered before the second click | Mutation check; the test now holds the answer while clicking |
-| The OpenAPI document had two errors that Scalar displayed without complaint | The strict client generator; both are now HubCore tests |
-| `requests.http` had a wrong date range, a preview where a confirm was meant, and promised a suggestion that could not exist | Replaying it step by step |
-
 ### How I kept ownership of the quality
 - I made the calls on architecture, scope and trade-offs; the agent's suggestions went into the log next to my
   decision, including the ones I rejected.
