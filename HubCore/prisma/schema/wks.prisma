@@ -1,0 +1,59 @@
+/// Skill a technician can have and a service type can require, referenced by code (docs/modules/wks).
+model WksSkill {
+  id          String               @id @default(uuid(7)) @db.Uuid
+  code        String               @unique @db.VarChar(40)
+  name        String               @db.VarChar(100)
+  technicians WksTechnicianSkill[]
+
+  // Referenced by other modules (foreign keys only; never query through these, D-24).
+  catServiceTypes CatServiceType[]
+
+  @@map("wks_skill")
+}
+
+model WksTechnician {
+  id           String               @id @default(uuid(7)) @db.Uuid
+  /// dlr_dealership.id (cross-module foreign key, D-24)
+  dealershipId String               @map("dealership_id") @db.Uuid
+  name         String               @db.VarChar(100)
+  isActive     Boolean              @default(true) @map("is_active")
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  skills       WksTechnicianSkill[]
+  dealership   DlrDealership        @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+
+  // Referenced by other modules (foreign keys only; never query through these, D-24).
+  schAppointments SchAppointment[]
+
+  @@index([dealershipId, isActive, id])
+  @@map("wks_technician")
+}
+
+model WksTechnicianSkill {
+  technicianId String        @map("technician_id") @db.Uuid
+  skillId      String        @map("skill_id") @db.Uuid
+  technician   WksTechnician @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  skill        WksSkill      @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([technicianId, skillId])
+  @@index([skillId])
+  @@map("wks_technician_skill")
+}
+
+model WksServiceBay {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  /// dlr_dealership.id (cross-module foreign key, D-24)
+  dealershipId String   @map("dealership_id") @db.Uuid
+  name         String   @db.VarChar(50)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  dealership   DlrDealership @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+
+  // Referenced by other modules (foreign keys only; never query through these, D-24).
+  schAppointments SchAppointment[]
+
+  @@unique([dealershipId, name])
+  @@index([dealershipId, isActive, id])
+  @@map("wks_service_bay")
+}

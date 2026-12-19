@@ -1,0 +1,63 @@
+# Load tests (docs/project/load-test-plan.md §6.1): fixed limits on every container and k6 in profile `load`.
+# Only together with the main file and the `app` profile:
+#   docker compose -f docker-compose.yml -f docker-compose.load.yml --profile app --profile load up -d
+# Adding -f docker-compose.load-full.yml --profile full switches the API to Kafka, RabbitMQ and Redis.
+# The `migrate` service runs the load seed (LOAD_DEALERSHIPS dealerships) on every start: each run starts clean.
+
+services:
+  postgres:
+    cpus: 2
+    mem_limit: 1g
+    cpuset: '2,3'
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=50
+      - -c
+      - max_parallel_workers_per_gather=1
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+
+  migrate:
+    environment:
+      LOAD_DEALERSHIPS: ${LOAD_DEALERSHIPS:-500}
+    command: ['sh', '-c', 'pnpm db:migrate && pnpm db:seed']
+
+  api:
+    cpus: 1
+    mem_limit: 1g
+    cpuset: '1'
+    environment:
+      NODE_OPTIONS: --max-old-space-size=768
+      LOG_LEVEL: warn
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      API_DOCS_ENABLED: 'false'
+      # k6 is one client address simulating thousands of customers: the per-IP limits (D-39) would measure themselves.
+      RATE_LIMIT_PER_MINUTE: '0'
+      RATE_LIMIT_WRITES_PER_MINUTE: '0'
+
+  web:
+    # Not part of the system under test.
+    profiles: [ui]
+
+  k6:
+    profiles: [load]
+    image: grafana/k6:2.4.0
+    cpus: 2
+    mem_limit: 2g # the load generator, outside the system under test; 1g ran out at 800 VUs
+    cpuset: '6,7'
+    environment:
+      BASE_URL: http://api:3000
+    volumes:
+      - ./HubCore/load:/load
+    working_dir: /load
+    depends_on:
+      api: { condition: service_healthy }

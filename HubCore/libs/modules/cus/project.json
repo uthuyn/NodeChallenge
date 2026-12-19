@@ -1,0 +1,7 @@
+{
+  "name": "mod-cus",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/modules/cus/src",
+  "projectType": "library",
+  "tags": ["type:module", "layer:master-data", "scope:cus"]
+}

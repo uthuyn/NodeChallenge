@@ -1,0 +1,10 @@
+# Single package; this file holds the pnpm settings.
+packages:
+  - .
+
+# pnpm 12 runs no dependency build scripts unless they are listed here.
+allowBuilds:
+  esbuild: true
+  msw: true
+  # Install-time download analytics: never run it.
+  '@scarf/scarf': false

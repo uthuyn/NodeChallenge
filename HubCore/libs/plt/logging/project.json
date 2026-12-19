@@ -1,0 +1,7 @@
+{
+  "name": "plt-logging",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/plt/logging/src",
+  "projectType": "library",
+  "tags": ["type:platform", "scope:plt"]
+}

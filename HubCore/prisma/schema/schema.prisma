@@ -1,0 +1,21 @@
+// One schema file per module (dlr, wks, cat, cus, sch, plt). Models carry the module prefix,
+// tables are <prefix>_<entity>.
+// Foreign keys across modules are kept while all modules share one database (decision D-24); they point only
+// along the allowed directions (sch -> dlr/wks/cat/cus, wks -> dlr, cat -> wks), use ON DELETE RESTRICT, and are
+// dropped when a module moves to its own service. Back-relation fields on the referenced model carry the owning
+// module's prefix (e.g. DlrDealership.wksTechnicians) and are for reference only: a module reads and writes only its
+// own tables, so never query across modules through them.
+// CHECK and EXCLUDE constraints Prisma cannot express live in hand-written migrations.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../../libs/plt/db/src/generated/prisma"
+  runtime                = "nodejs"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}

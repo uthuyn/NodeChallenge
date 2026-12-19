@@ -1,0 +1,41 @@
+/// Platform tables (docs/architecture/system-design.md §6). No business data: an event waiting to be published,
+/// and the stored response of an idempotent request.
+
+/// Transactional outbox: written in the same transaction as the change it describes; the relay (step 6)
+/// publishes unpublished rows to the EventBus and sets published_at. Payloads carry ids only.
+model PltOutbox {
+  id          String    @id @db.Uuid
+  type        String    @db.VarChar(100)
+  typeVersion Int       @map("type_version")
+  aggregateId String    @map("aggregate_id") @db.Uuid
+  /// Kafka partition key (dealership id for sch events), so events of one dealership stay in order.
+  partitionKey String   @map("partition_key") @db.VarChar(100)
+  payload     Json
+  traceId     String?   @map("trace_id") @db.VarChar(100)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+  attempts    Int       @default(0)
+  lastError   String?   @map("last_error") @db.VarChar(500)
+  /// Backoff after a failed publish: the relay skips the row until then.
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+
+  @@index([publishedAt, nextAttemptAt, createdAt])
+  @@map("plt_outbox")
+}
+
+/// Idempotency-Key claims and stored responses (D-25).
+model PltIdempotencyKey {
+  key          String    @id @db.VarChar(100)
+  requestHash  String    @map("request_hash") @db.Char(64)
+  /// in_progress | completed
+  status       String    @db.VarChar(20)
+  statusCode   Int?      @map("status_code")
+  responseBody Json?     @map("response_body")
+  location     String?   @db.VarChar(500)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// in_progress: when the claim may be taken over (60 s); completed: when the stored response is dropped (24 h).
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("plt_idempotency_key")
+}

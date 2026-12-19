@@ -1,0 +1,7 @@
+{
+  "name": "plt-time",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/plt/time/src",
+  "projectType": "library",
+  "tags": ["type:platform", "scope:plt"]
+}

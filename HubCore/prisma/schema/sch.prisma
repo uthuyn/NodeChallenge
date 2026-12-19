@@ -1,0 +1,40 @@
+/// A booked service appointment (docs/modules/sch). References to other modules are foreign keys while all modules
+/// share one database (D-24); booking still checks them through the ports, so the code does not rely on the keys.
+/// CHECKs and the two EXCLUDE constraints (no overlapping confirmed appointments per technician and per bay,
+/// half-open ranges [start, end)) are in migration `cat_sch_constraints`.
+model SchAppointment {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  dealershipId  String    @map("dealership_id") @db.Uuid
+  customerId    String    @map("customer_id") @db.Uuid
+  vehicleId     String    @map("vehicle_id") @db.Uuid
+  serviceTypeId String    @map("service_type_id") @db.Uuid
+  technicianId  String    @map("technician_id") @db.Uuid
+  serviceBayId  String    @map("service_bay_id") @db.Uuid
+  startAt       DateTime  @map("start_at") @db.Timestamptz(3)
+  endAt         DateTime  @map("end_at") @db.Timestamptz(3)
+  /// confirmed | cancelled
+  status        String    @default("confirmed")
+  cancelReason  String?   @map("cancel_reason") @db.VarChar(250)
+  cancelledAt   DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version       Int       @default(1)
+  /// Booking reference shown to people: a Snowflake id (D-36). Made by the API; the database default (worker 1023)
+  /// covers the seed, tests and rows that existed before the column.
+  reference     BigInt    @unique @default(dbgenerated("sch_next_reference()"))
+  /// The Idempotency-Key of the confirm that created it (BR-SCH-10, D-35); null for seeded rows.
+  idempotencyKey String?  @unique @map("idempotency_key") @db.Uuid
+
+  dealership  DlrDealership  @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+  customer    CusCustomer    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  vehicle     CusVehicle     @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  serviceType CatServiceType @relation(fields: [serviceTypeId], references: [id], onDelete: Restrict)
+  technician  WksTechnician  @relation(fields: [technicianId], references: [id], onDelete: Restrict)
+  serviceBay  WksServiceBay  @relation(fields: [serviceBayId], references: [id], onDelete: Restrict)
+
+  @@index([dealershipId, startAt, id])
+  @@index([customerId])
+  @@index([vehicleId])
+  @@index([serviceTypeId])
+  @@map("sch_appointment")
+}

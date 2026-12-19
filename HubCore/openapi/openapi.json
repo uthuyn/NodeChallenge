@@ -1,0 +1,2817 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/v1/dlr/dealerships": {
+      "get": {
+        "operationId": "Dealership_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Dealership"
+                      }
+                    },
+                    "page": {
+                      "type": "object",
+                      "properties": {
+                        "limit": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "next": {
+                          "nullable": true,
+                          "description": "Cursor of the next page; null on the last page",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "limit",
+                        "next"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`core.invalid_input`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.invalid_input": {
+                    "value": {
+                      "code": "core.invalid_input",
+                      "message": "The request is invalid. Check the highlighted fields.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`core.service_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.service_unavailable": {
+                    "value": {
+                      "code": "core.service_unavailable",
+                      "message": "The service is temporarily unavailable.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List dealerships",
+        "tags": [
+          "Dealerships (dlr)"
+        ]
+      }
+    },
+    "/v1/dlr/dealerships/{id}": {
+      "get": {
+        "operationId": "Dealership_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dealership"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`core.invalid_input`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.invalid_input": {
+                    "value": {
+                      "code": "core.invalid_input",
+                      "message": "The request is invalid. Check the highlighted fields.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`core.not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.not_found": {
+                    "value": {
+                      "code": "core.not_found",
+                      "message": "{resource} was not found.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`core.service_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.service_unavailable": {
+                    "value": {
+                      "code": "core.service_unavailable",
+                      "message": "The service is temporarily unavailable.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "One dealership with its opening hours",
+        "tags": [
+          "Dealerships (dlr)"
+        ]
+      }
+    },
+    "/v1/wks/technicians": {
+      "get": {
+        "operationId": "Workshop_technicians",
+        "parameters": [
+          {
+            "name": "dealershipId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "skillCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "pattern": "^[a-z][a-z0-9_]*$"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Technician"
+                      }
+                    },
+                    "page": {
+                      "type": "object",
+                      "properties": {
+                        "limit": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "next": {
+                          "nullable": true,
+                          "description": "Cursor of the next page; null on the last page",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "limit",
+                        "next"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`core.invalid_input`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.invalid_input": {
+                    "value": {
+                      "code": "core.invalid_input",
+                      "message": "The request is invalid. Check the highlighted fields.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`core.service_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.service_unavailable": {
+                    "value": {
+                      "code": "core.service_unavailable",
+                      "message": "The service is temporarily unavailable.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "A dealership's technicians, optionally only those with a skill",
+        "tags": [
+          "Workshop (wks)"
+        ]
+      }
+    },
+    "/v1/wks/service-bays": {
+      "get": {
+        "operationId": "Workshop_serviceBays",
+        "parameters": [
+          {
+            "name": "dealershipId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ServiceBay"
+                      }
+                    },
+                    "page": {
+                      "type": "object",
+                      "properties": {
+                        "limit": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "next": {
+                          "nullable": true,
+                          "description": "Cursor of the next page; null on the last page",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "limit",
+                        "next"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`core.invalid_input`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.invalid_input": {
+                    "value": {
+                      "code": "core.invalid_input",
+                      "message": "The request is invalid. Check the highlighted fields.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`core.service_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.service_unavailable": {
+                    "value": {
+                      "code": "core.service_unavailable",
+                      "message": "The service is temporarily unavailable.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "A dealership's service bays",
+        "tags": [
+          "Workshop (wks)"
+        ]
+      }
+    },
+    "/v1/cat/service-types": {
+      "get": {
+        "operationId": "ServiceType_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ServiceType"
+                      }
+                    },
+                    "page": {
+                      "type": "object",
+                      "properties": {
+                        "limit": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "next": {
+                          "nullable": true,
+                          "description": "Cursor of the next page; null on the last page",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "limit",
+                        "next"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`core.invalid_input`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.invalid_input": {
+                    "value": {
+                      "code": "core.invalid_input",
+                      "message": "The request is invalid. Check the highlighted fields.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`core.service_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.service_unavailable": {
+                    "value": {
+                      "code": "core.service_unavailable",
+                      "message": "The service is temporarily unavailable.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List bookable service types with duration and required skill",
+        "tags": [
+          "Catalog (cat)"
+        ]
+      }
+    },
+    "/v1/cus/customers": {
+      "get": {
+        "operationId": "Customer_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CustomerSummary"
+                      }
+                    },
+                    "page": {
+                      "type": "object",
+                      "properties": {
+                        "limit": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "next": {
+                          "nullable": true,
+                          "description": "Cursor of the next page; null on the last page",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "limit",
+                        "next"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`core.invalid_input`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.invalid_input": {
+                    "value": {
+                      "code": "core.invalid_input",
+                      "message": "The request is invalid. Check the highlighted fields.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`core.service_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.service_unavailable": {
+                    "value": {
+                      "code": "core.service_unavailable",
+                      "message": "The service is temporarily unavailable.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List customers (id and name only)",
+        "tags": [
+          "Customers (cus)"
+        ]
+      }
+    },
+    "/v1/cus/customers/{id}": {
+      "get": {
+        "operationId": "Customer_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`core.invalid_input`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.invalid_input": {
+                    "value": {
+                      "code": "core.invalid_input",
+                      "message": "The request is invalid. Check the highlighted fields.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`core.not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.not_found": {
+                    "value": {
+                      "code": "core.not_found",
+                      "message": "{resource} was not found.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`core.service_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.service_unavailable": {
+                    "value": {
+                      "code": "core.service_unavailable",
+                      "message": "The service is temporarily unavailable.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "One customer with contact details",
+        "tags": [
+          "Customers (cus)"
+        ]
+      }
+    },
+    "/v1/cus/customers/{id}/vehicles": {
+      "get": {
+        "operationId": "Customer_vehicles",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Vehicle"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`core.invalid_input`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.invalid_input": {
+                    "value": {
+                      "code": "core.invalid_input",
+                      "message": "The request is invalid. Check the highlighted fields.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`core.not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.not_found": {
+                    "value": {
+                      "code": "core.not_found",
+                      "message": "{resource} was not found.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`core.service_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.service_unavailable": {
+                    "value": {
+                      "code": "core.service_unavailable",
+                      "message": "The service is temporarily unavailable.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "A customer's vehicles (VIN shortened to its last 4 characters)",
+        "tags": [
+          "Customers (cus)"
+        ]
+      }
+    },
+    "/v1/sch/appointments:preview": {
+      "post": {
+        "description": "Proposes the technician and service bay a confirm would take, or explains why booking is not possible (`valid: false` with `problems`). Never changes anything.",
+        "operationId": "Appointment_preview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dealershipId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "customerId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "vehicleId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "serviceTypeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "start": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "technicianId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "serviceBayId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "dealershipId",
+                  "customerId",
+                  "vehicleId",
+                  "serviceTypeId",
+                  "start"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`core.invalid_input`, `core.unreadable_request`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.invalid_input": {
+                    "value": {
+                      "code": "core.invalid_input",
+                      "message": "The request is invalid. Check the highlighted fields.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  },
+                  "core.unreadable_request": {
+                    "value": {
+                      "code": "core.unreadable_request",
+                      "message": "The request body could not be read.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`core.not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.not_found": {
+                    "value": {
+                      "code": "core.not_found",
+                      "message": "{resource} was not found.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`core.service_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.service_unavailable": {
+                    "value": {
+                      "code": "core.service_unavailable",
+                      "message": "The service is temporarily unavailable.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Preview a booking (dry run)",
+        "tags": [
+          "Scheduling (sch)"
+        ]
+      }
+    },
+    "/v1/sch/appointments": {
+      "post": {
+        "description": "Re-checks under a lock and books technician and bay together. Pass the `technicianId` and `serviceBayId` from the preview to keep them; if they were taken meanwhile the answer is `409 sch.resource_unavailable` with a new suggestion in `params`. Without them the server picks.",
+        "operationId": "Appointment_confirm",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A new UUID per booking attempt. Retrying with the same key and body replays the first response (`Idempotent-Replayed: true`) instead of booking twice (D-25).",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dealershipId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "customerId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "vehicleId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "serviceTypeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "start": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "technicianId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "serviceBayId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "dealershipId",
+                  "customerId",
+                  "vehicleId",
+                  "serviceTypeId",
+                  "start"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Booked",
+            "headers": {
+              "Location": {
+                "description": "URL of the new appointment",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored answer of an earlier request",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Appointment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`core.invalid_input`, `core.unreadable_request`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.invalid_input": {
+                    "value": {
+                      "code": "core.invalid_input",
+                      "message": "The request is invalid. Check the highlighted fields.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  },
+                  "core.unreadable_request": {
+                    "value": {
+                      "code": "core.unreadable_request",
+                      "message": "The request body could not be read.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`core.not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.not_found": {
+                    "value": {
+                      "code": "core.not_found",
+                      "message": "{resource} was not found.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sch.no_qualified_technician`, `sch.no_technician_free`, `sch.no_service_bay_free`, `sch.resource_unavailable`, `core.idempotency_key_reused`, `core.idempotency_request_in_progress`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "sch.no_qualified_technician": {
+                    "value": {
+                      "code": "sch.no_qualified_technician",
+                      "message": "No technician at this dealership can do this service.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  },
+                  "sch.no_technician_free": {
+                    "value": {
+                      "code": "sch.no_technician_free",
+                      "message": "No qualified technician is free at this time.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  },
+                  "sch.no_service_bay_free": {
+                    "value": {
+                      "code": "sch.no_service_bay_free",
+                      "message": "No service bay is free at this time.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  },
+                  "sch.resource_unavailable": {
+                    "value": {
+                      "code": "sch.resource_unavailable",
+                      "message": "The technician or service bay was booked by someone else.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  },
+                  "core.idempotency_key_reused": {
+                    "value": {
+                      "code": "core.idempotency_key_reused",
+                      "message": "This idempotency key was already used with a different request.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  },
+                  "core.idempotency_request_in_progress": {
+                    "value": {
+                      "code": "core.idempotency_request_in_progress",
+                      "message": "The same request is still being processed. Try again in {retryAfter} seconds.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`sch.outside_opening_hours`, `sch.start_time_not_allowed`, `core.value_not_allowed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "sch.outside_opening_hours": {
+                    "value": {
+                      "code": "sch.outside_opening_hours",
+                      "message": "The appointment must be inside the dealership's opening hours.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  },
+                  "sch.start_time_not_allowed": {
+                    "value": {
+                      "code": "sch.start_time_not_allowed",
+                      "message": "This start time cannot be booked ({reason}).",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  },
+                  "core.value_not_allowed": {
+                    "value": {
+                      "code": "core.value_not_allowed",
+                      "message": "The value of {field} is not allowed here.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`core.service_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.service_unavailable": {
+                    "value": {
+                      "code": "core.service_unavailable",
+                      "message": "The service is temporarily unavailable.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Confirm a booking",
+        "tags": [
+          "Scheduling (sch)"
+        ]
+      },
+      "get": {
+        "description": "Appointments starting in `[from, to)`; `from` defaults to now, `to` to `from` + 31 days (D-26).",
+        "operationId": "Appointment_list",
+        "parameters": [
+          {
+            "name": "dealershipId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "confirmed",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Appointment"
+                      }
+                    },
+                    "page": {
+                      "type": "object",
+                      "properties": {
+                        "limit": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "next": {
+                          "nullable": true,
+                          "description": "Cursor of the next page; null on the last page",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "limit",
+                        "next"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`core.invalid_input`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.invalid_input": {
+                    "value": {
+                      "code": "core.invalid_input",
+                      "message": "The request is invalid. Check the highlighted fields.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`core.service_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.service_unavailable": {
+                    "value": {
+                      "code": "core.service_unavailable",
+                      "message": "The service is temporarily unavailable.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "A dealership's appointments by start time",
+        "tags": [
+          "Scheduling (sch)"
+        ]
+      }
+    },
+    "/v1/sch/appointments/{id}": {
+      "get": {
+        "operationId": "Appointment_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Appointment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`core.invalid_input`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.invalid_input": {
+                    "value": {
+                      "code": "core.invalid_input",
+                      "message": "The request is invalid. Check the highlighted fields.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`core.not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.not_found": {
+                    "value": {
+                      "code": "core.not_found",
+                      "message": "{resource} was not found.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`core.service_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.service_unavailable": {
+                    "value": {
+                      "code": "core.service_unavailable",
+                      "message": "The service is temporarily unavailable.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "One appointment",
+        "tags": [
+          "Scheduling (sch)"
+        ]
+      }
+    },
+    "/v1/sch/appointments/{id}:cancel": {
+      "post": {
+        "operationId": "Appointment_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 250
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Appointment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`core.invalid_input`, `core.unreadable_request`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.invalid_input": {
+                    "value": {
+                      "code": "core.invalid_input",
+                      "message": "The request is invalid. Check the highlighted fields.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  },
+                  "core.unreadable_request": {
+                    "value": {
+                      "code": "core.unreadable_request",
+                      "message": "The request body could not be read.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`core.not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.not_found": {
+                    "value": {
+                      "code": "core.not_found",
+                      "message": "{resource} was not found.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`core.status_change_not_allowed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.status_change_not_allowed": {
+                    "value": {
+                      "code": "core.status_change_not_allowed",
+                      "message": "Cannot change {resource} from {from} to {to}.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`sch.appointment_already_started`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "sch.appointment_already_started": {
+                    "value": {
+                      "code": "sch.appointment_already_started",
+                      "message": "An appointment that has started cannot be cancelled.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`core.service_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.service_unavailable": {
+                    "value": {
+                      "code": "core.service_unavailable",
+                      "message": "The service is temporarily unavailable.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Cancel an appointment (frees technician and bay)",
+        "tags": [
+          "Scheduling (sch)"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "Health_health",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{ \"status\": \"ok\" }`"
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`core.service_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.service_unavailable": {
+                    "value": {
+                      "code": "core.service_unavailable",
+                      "message": "The service is temporarily unavailable.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Liveness: the process is running",
+        "tags": [
+          "Operations"
+        ]
+      }
+    },
+    "/ready": {
+      "get": {
+        "operationId": "Health_ready",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Ready; `details` lists each dependency and its adapter kind"
+          },
+          "500": {
+            "description": "`core.unexpected_error`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "core.unexpected_error": {
+                    "value": {
+                      "code": "core.unexpected_error",
+                      "message": "An unexpected error occurred. Quote reference {traceId} to support.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency is down; `error` names it"
+          }
+        },
+        "summary": "Readiness: PostgreSQL and every configured adapter (Kafka, RabbitMQ, Redis) answer",
+        "tags": [
+          "Operations"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "HubCore: Unified Service Scheduler API",
+    "description": "Books a service appointment so that a service bay and a qualified technician are both free for the whole duration. Flow: `POST /v1/sch/appointments:preview` (dry run) → `POST /v1/sch/appointments` with an `Idempotency-Key` (confirm). Master data is read-only under `/v1/dlr`, `/v1/wks`, `/v1/cat`, `/v1/cus`. Errors are `application/problem+json` with a stable `code`.",
+    "version": "1.0.0",
+    "contact": {}
+  },
+  "tags": [
+    {
+      "name": "Scheduling (sch)",
+      "description": "Preview, confirm, read and cancel appointments"
+    },
+    {
+      "name": "Dealerships (dlr)",
+      "description": ""
+    },
+    {
+      "name": "Workshop (wks)",
+      "description": "Technicians and service bays"
+    },
+    {
+      "name": "Catalog (cat)",
+      "description": "Service types"
+    },
+    {
+      "name": "Customers (cus)",
+      "description": "Customers and their vehicles (no full VINs in lists)"
+    },
+    {
+      "name": "Operations",
+      "description": "Health and readiness probes"
+    }
+  ],
+  "servers": [],
+  "components": {
+    "schemas": {
+      "Dealership": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "code": {
+            "type": "string",
+            "example": "BER-01"
+          },
+          "name": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "IANA time zone; opening hours are local to it",
+            "example": "Europe/Berlin"
+          },
+          "openingHours": {
+            "type": "object",
+            "properties": {
+              "mon": {
+                "nullable": true,
+                "type": "object",
+                "properties": {
+                  "open": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  },
+                  "close": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  }
+                },
+                "required": [
+                  "open",
+                  "close"
+                ],
+                "additionalProperties": false
+              },
+              "tue": {
+                "nullable": true,
+                "type": "object",
+                "properties": {
+                  "open": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  },
+                  "close": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  }
+                },
+                "required": [
+                  "open",
+                  "close"
+                ],
+                "additionalProperties": false
+              },
+              "wed": {
+                "nullable": true,
+                "type": "object",
+                "properties": {
+                  "open": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  },
+                  "close": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  }
+                },
+                "required": [
+                  "open",
+                  "close"
+                ],
+                "additionalProperties": false
+              },
+              "thu": {
+                "nullable": true,
+                "type": "object",
+                "properties": {
+                  "open": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  },
+                  "close": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  }
+                },
+                "required": [
+                  "open",
+                  "close"
+                ],
+                "additionalProperties": false
+              },
+              "fri": {
+                "nullable": true,
+                "type": "object",
+                "properties": {
+                  "open": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  },
+                  "close": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  }
+                },
+                "required": [
+                  "open",
+                  "close"
+                ],
+                "additionalProperties": false
+              },
+              "sat": {
+                "nullable": true,
+                "type": "object",
+                "properties": {
+                  "open": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  },
+                  "close": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  }
+                },
+                "required": [
+                  "open",
+                  "close"
+                ],
+                "additionalProperties": false
+              },
+              "sun": {
+                "nullable": true,
+                "type": "object",
+                "properties": {
+                  "open": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  },
+                  "close": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  }
+                },
+                "required": [
+                  "open",
+                  "close"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat",
+              "sun"
+            ],
+            "additionalProperties": false
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "timeZone",
+          "openingHours",
+          "isActive"
+        ],
+        "additionalProperties": false
+      },
+      "Technician": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "engine",
+              "tyres"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "skills",
+          "isActive"
+        ],
+        "additionalProperties": false
+      },
+      "ServiceBay": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string",
+            "example": "Bay 2"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isActive"
+        ],
+        "additionalProperties": false
+      },
+      "ServiceType": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "code": {
+            "type": "string",
+            "example": "full_service"
+          },
+          "name": {
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Fixed duration; the appointment end is start + this"
+          },
+          "requiredSkillCode": {
+            "type": "string",
+            "description": "Skill a technician needs for it",
+            "example": "engine"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "durationMinutes",
+          "requiredSkillCode"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "Customer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "phone"
+        ],
+        "additionalProperties": false
+      },
+      "Vehicle": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "make": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "registration": {
+            "nullable": true,
+            "type": "string"
+          },
+          "vinLast4": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 4,
+            "description": "Last 4 characters of the VIN (BR-CUS-02)"
+          }
+        },
+        "required": [
+          "id",
+          "make",
+          "model",
+          "year",
+          "registration",
+          "vinLast4"
+        ],
+        "additionalProperties": false
+      },
+      "BookingPreview": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "description": "false when the booking is not possible; see problems"
+          },
+          "preview": {
+            "nullable": true,
+            "description": "The technician and bay a confirm would take (null when not valid)",
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                "example": "2027-01-12T09:00:00.000Z"
+              },
+              "end": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                "example": "2027-01-12T09:00:00.000Z"
+              },
+              "technician": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "serviceBay": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "start",
+              "end",
+              "technician",
+              "serviceBay"
+            ],
+            "additionalProperties": false
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "example": "sch.no_technician_free"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "params": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "params"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "valid",
+          "preview",
+          "problems"
+        ],
+        "additionalProperties": false
+      },
+      "Appointment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "reference": {
+            "type": "string",
+            "pattern": "^\\d{1,19}$",
+            "description": "Booking reference for people (quote it on the phone or by e-mail): a Snowflake id, 64 bits, as a decimal string because JSON numbers lose precision above 2^53 (D-36). Sorted by creation time.",
+            "example": "1220455728783953920"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "cancelled"
+            ]
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "example": "2027-01-12T09:00:00.000Z"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "example": "2027-01-12T09:00:00.000Z",
+            "description": "start + the service type duration (BR-SCH-01)"
+          },
+          "dealership": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "serviceType": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "durationMinutes": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "durationMinutes"
+            ],
+            "additionalProperties": false
+          },
+          "technician": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "serviceBay": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "Id only: personal data stays in cus (BR-CUS-02)"
+          },
+          "vehicleId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "cancelReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cancelledAt": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "example": "2027-01-12T09:00:00.000Z"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "example": "2027-01-12T09:00:00.000Z"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "example": "2027-01-12T09:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "status",
+          "start",
+          "end",
+          "dealership",
+          "serviceType",
+          "technician",
+          "serviceBay",
+          "customerId",
+          "vehicleId",
+          "cancelReason",
+          "cancelledAt",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable error code, `core.<reason>` or `<prefix>.<reason>`"
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable message (English)"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "Values the message was built from"
+          },
+          "details": {
+            "description": "Per-field problems of `core.invalid_input`",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "rule": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field",
+                "rule",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "traceId": {
+            "type": "string",
+            "description": "Request id (`X-Request-Id`); quote it to support"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "params",
+          "traceId"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

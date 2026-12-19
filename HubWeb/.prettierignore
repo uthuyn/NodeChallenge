@@ -1,0 +1,11 @@
+dist
+coverage
+node_modules
+pnpm-lock.yaml
+src/lib/api/generated/**
+public/mockServiceWorker.js
+playwright-report
+test-results
+src/lib/api/.generated-check
+nginx.conf
+nginx-ui-headers.inc

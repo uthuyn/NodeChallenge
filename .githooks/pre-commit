@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Pre-commit checks. Turn on once per clone: git config core.hooksPath .githooks
+#  1. No local paths, and no word from the git-ignored list .forbidden-words (one regex per line,
+#     e.g. names of other private projects), in the staged files.
+#  2. Docs links resolve.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$staged" ] && exit 0
+
+patterns=('/Users/[A-Za-z]' '/home/[a-z]')
+if [ -f .forbidden-words ]; then
+  while IFS= read -r w; do [ -n "$w" ] && [ "${w#\#}" = "$w" ] && patterns+=("$w"); done < .forbidden-words
+fi
+
+fail=0
+for f in $staged; do
+  case "$f" in *.pdf|*.png|*.jpg|*.ico|pnpm-lock.yaml|*/pnpm-lock.yaml|.githooks/pre-commit) continue ;; esac
+  for p in "${patterns[@]}"; do
+    if git show ":$f" | grep -n -i -E -- "$p" >/dev/null 2>&1; then
+      echo "pre-commit: $f matches a forbidden pattern (local path or a word from .forbidden-words)" >&2
+      fail=1
+    fi
+  done
+done
+
+if echo "$staged" | grep -q -E '\.md$'; then
+  node scripts/check-doc-links.mjs docs README.md || fail=1
+fi
+
+exit "$fail"

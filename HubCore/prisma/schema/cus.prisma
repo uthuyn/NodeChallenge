@@ -1,0 +1,36 @@
+/// Customers and vehicles: the only module that stores personal data (docs/modules/cus, BR-CUS-02).
+model CusCustomer {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  name      String       @db.VarChar(100)
+  email     String?      @db.VarChar(254)
+  /// E.164
+  phone     String?      @db.VarChar(30)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  vehicles  CusVehicle[]
+
+  // Referenced by other modules (foreign keys only; never query through these, D-24).
+  schAppointments SchAppointment[]
+
+  @@map("cus_customer")
+}
+
+model CusVehicle {
+  id           String      @id @default(uuid(7)) @db.Uuid
+  customerId   String      @map("customer_id") @db.Uuid
+  /// Personal data: never logged, never returned in lists (vinLast4 only).
+  vin          String      @unique @db.Char(17)
+  make         String      @db.VarChar(50)
+  model        String      @db.VarChar(50)
+  year         Int
+  registration String?     @db.VarChar(20)
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  customer     CusCustomer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  // Referenced by other modules (foreign keys only; never query through these, D-24).
+  schAppointments SchAppointment[]
+
+  @@index([customerId, id])
+  @@map("cus_vehicle")
+}

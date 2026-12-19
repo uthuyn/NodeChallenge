@@ -1,0 +1,168 @@
+### Unified Service Scheduler: the booking flow, request by request.
+# Runs as is in VS Code (REST Client extension) against the seeded demo data (`pnpm db:seed`):
+# ids and the demo times are read from earlier responses, so nothing needs editing.
+# Prefer a browser? The same API is at http://localhost:3000/docs (Scalar, "Test request").
+
+@base = http://localhost:3000
+
+### 1. Dealerships (seed order: London, Berlin, New York)
+# @name dealerships
+GET {{base}}/v1/dlr/dealerships
+
+### 2. Service types (seed order: oil change, tyre change, brake pads, full service 90 min, EV battery check)
+# @name serviceTypes
+GET {{base}}/v1/cat/service-types
+
+### 3. A customer and one of their vehicles (only the last 4 VIN characters are returned)
+# @name customers
+GET {{base}}/v1/cus/customers?limit=1
+
+###
+# @name vehicles
+GET {{base}}/v1/cus/customers/{{customers.response.body.$.items[0].id}}/vehicles
+
+### 4. Berlin's demo appointments (from now, 31 days; D-26): [0] full service 09:00 UTC, [1] tyre change 09:00, [2] cancelled oil change 13:00
+# @name demo
+GET {{base}}/v1/sch/appointments?dealershipId={{dealerships.response.body.$.items[1].id}}
+
+### 5. Preview a full service at 09:00: the only engine technician is busy → valid: false, sch.no_technician_free
+POST {{base}}/v1/sch/appointments:preview
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealerships.response.body.$.items[1].id}}",
+  "customerId": "{{customers.response.body.$.items[0].id}}",
+  "vehicleId": "{{vehicles.response.body.$.items[0].id}}",
+  "serviceTypeId": "{{serviceTypes.response.body.$.items[3].id}}",
+  "start": "{{demo.response.body.$.items[0].start}}"
+}
+
+### 6. Preview a full service at 13:00 (the cancelled slot is free again) → valid: true with technician and bay
+# @name preview
+POST {{base}}/v1/sch/appointments:preview
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealerships.response.body.$.items[1].id}}",
+  "customerId": "{{customers.response.body.$.items[0].id}}",
+  "vehicleId": "{{vehicles.response.body.$.items[0].id}}",
+  "serviceTypeId": "{{serviceTypes.response.body.$.items[3].id}}",
+  "start": "{{demo.response.body.$.items[2].start}}"
+}
+
+### 7. Confirm what the preview proposed → 201 Created + Location
+# @name confirm
+POST {{base}}/v1/sch/appointments
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+
+{
+  "dealershipId": "{{dealerships.response.body.$.items[1].id}}",
+  "customerId": "{{customers.response.body.$.items[0].id}}",
+  "vehicleId": "{{vehicles.response.body.$.items[0].id}}",
+  "serviceTypeId": "{{serviceTypes.response.body.$.items[3].id}}",
+  "start": "{{demo.response.body.$.items[2].start}}",
+  "technicianId": "{{preview.response.body.$.preview.technician.id}}",
+  "serviceBayId": "{{preview.response.body.$.preview.serviceBay.id}}"
+}
+
+### 8. Retry with the same Idempotency-Key and body (a lost response) → the stored 201, `Idempotent-Replayed: true`
+POST {{base}}/v1/sch/appointments
+Content-Type: application/json
+Idempotency-Key: {{confirm.request.headers.Idempotency-Key}}
+
+{
+  "dealershipId": "{{dealerships.response.body.$.items[1].id}}",
+  "customerId": "{{customers.response.body.$.items[0].id}}",
+  "vehicleId": "{{vehicles.response.body.$.items[0].id}}",
+  "serviceTypeId": "{{serviceTypes.response.body.$.items[3].id}}",
+  "start": "{{demo.response.body.$.items[2].start}}",
+  "technicianId": "{{preview.response.body.$.preview.technician.id}}",
+  "serviceBayId": "{{preview.response.body.$.preview.serviceBay.id}}"
+}
+
+### 9. Someone else confirms the same technician and bay (new key) → 409 sch.resource_unavailable
+# `params.suggestion` names another free technician and bay at that time when there is one; Berlin has a single
+# engine technician, so there is none here (the e2e tests cover the suggestion).
+POST {{base}}/v1/sch/appointments
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+
+{
+  "dealershipId": "{{dealerships.response.body.$.items[1].id}}",
+  "customerId": "{{customers.response.body.$.items[0].id}}",
+  "vehicleId": "{{vehicles.response.body.$.items[0].id}}",
+  "serviceTypeId": "{{serviceTypes.response.body.$.items[3].id}}",
+  "start": "{{demo.response.body.$.items[2].start}}",
+  "technicianId": "{{preview.response.body.$.preview.technician.id}}",
+  "serviceBayId": "{{preview.response.body.$.preview.serviceBay.id}}"
+}
+
+### 10. Read it back
+GET {{base}}/v1/sch/appointments/{{confirm.response.body.$.id}}
+
+### 11. Cancel → 200; technician and bay are free again
+POST {{base}}/v1/sch/appointments/{{confirm.response.body.$.id}}:cancel
+Content-Type: application/json
+
+{ "reason": "Customer called to cancel" }
+
+### 12. Cancel again → 409 core.status_change_not_allowed
+POST {{base}}/v1/sch/appointments/{{confirm.response.body.$.id}}:cancel
+Content-Type: application/json
+
+{ "reason": "Twice" }
+
+### Errors (all application/problem+json with a stable code and the request's traceId)
+
+### 13. EV battery check in New York: nobody there has the skill → 409 sch.no_qualified_technician
+POST {{base}}/v1/sch/appointments
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+
+{
+  "dealershipId": "{{dealerships.response.body.$.items[2].id}}",
+  "customerId": "{{customers.response.body.$.items[0].id}}",
+  "vehicleId": "{{vehicles.response.body.$.items[0].id}}",
+  "serviceTypeId": "{{serviceTypes.response.body.$.items[4].id}}",
+  "start": "{{demo.response.body.$.items[2].start}}"
+}
+
+### 14. A start in the past → 422 sch.start_time_not_allowed (reason in_past); a preview would say valid: false
+POST {{base}}/v1/sch/appointments
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+
+{
+  "dealershipId": "{{dealerships.response.body.$.items[1].id}}",
+  "customerId": "{{customers.response.body.$.items[0].id}}",
+  "vehicleId": "{{vehicles.response.body.$.items[0].id}}",
+  "serviceTypeId": "{{serviceTypes.response.body.$.items[3].id}}",
+  "start": "2026-01-06T09:00:00Z"
+}
+
+### 15. Missing fields and an unknown one → 400 core.invalid_input with one entry per field in `details`
+POST {{base}}/v1/sch/appointments:preview
+Content-Type: application/json
+X-Request-Id: my-trace-123
+
+{ "dealershipId": "not-a-uuid", "colour": "red" }
+
+### 16. Confirm without an Idempotency-Key → 400 core.invalid_input
+POST {{base}}/v1/sch/appointments
+Content-Type: application/json
+
+{}
+
+### 17. Unknown appointment → 404 core.not_found
+GET {{base}}/v1/sch/appointments/01a28c5c-5c2b-7168-a9b6-0f44c58f91fa
+
+### Operations
+### 18. Liveness, readiness (each configured adapter), Prometheus metrics
+GET {{base}}/health
+
+###
+GET {{base}}/ready
+
+###
+GET {{base}}/metrics

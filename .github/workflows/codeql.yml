@@ -1,0 +1,32 @@
+name: CodeQL
+
+# Static analysis of the TypeScript code for security bugs (injection, unsafe regexes, path traversal, …) (D-38).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1" # weekly, so new queries also run on unchanged code
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: CodeQL (javascript-typescript)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # upload the results to the repository's code scanning alerts
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+          config: |
+            paths-ignore:
+              - '**/node_modules'
+              - '**/generated'
+              - '**/dist'
+      - uses: github/codeql-action/analyze@v4

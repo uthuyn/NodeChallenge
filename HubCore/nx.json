@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "namedInputs": {
+    "default": ["{projectRoot}/**/*", "sharedGlobals"],
+    "sharedGlobals": [
+      "{workspaceRoot}/tsconfig.base.json",
+      "{workspaceRoot}/tsconfig.json",
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/pnpm-lock.yaml",
+      "{workspaceRoot}/vitest.shared.ts"
+    ],
+    "production": ["default", "!{projectRoot}/test/**/*", "!{projectRoot}/**/*.test.ts"]
+  },
+  "plugins": [
+    {
+      "plugin": "@nx/vitest",
+      "options": { "testTargetName": "test" }
+    }
+  ],
+  "targetDefaults": {
+    "test": { "cache": true, "inputs": ["default", "^production"] }
+  }
+}

@@ -1,0 +1,47 @@
+# With docker-compose.load.yml: the API on Kafka, RabbitMQ and Redis, the worker running the background work (D-27),
+# each infrastructure service at its minimum size (load-test plan §6.1).
+services:
+  kafka:
+    cpus: 0.5
+    mem_limit: 768m
+    cpuset: '4'
+    environment:
+      KAFKA_HEAP_OPTS: -Xms384m -Xmx384m
+
+  rabbitmq:
+    # RabbitMQ reads the container limit; its default high watermark is 0.6 of it.
+    cpus: 0.5
+    mem_limit: 384m
+    cpuset: '4'
+
+  redis:
+    cpus: 0.25
+    mem_limit: 64m
+    cpuset: '4'
+    command: ['redis-server', '--maxmemory', '48mb', '--maxmemory-policy', 'allkeys-lru']
+
+  api:
+    environment: &infra
+      KAFKA_BROKERS: kafka:29092
+      RABBITMQ_URL: amqp://hub:hub@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      kafka: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  worker:
+    profiles: [full]
+    build: { context: ./HubCore, target: worker }
+    cpus: 0.5
+    mem_limit: 512m
+    cpuset: '5'
+    environment:
+      <<: *infra
+      DATABASE_URL: postgresql://hub_app:${HUB_APP_DB_PASSWORD:-hub_app}@postgres:5432/hub
+      NODE_OPTIONS: --max-old-space-size=384
+      LOG_LEVEL: warn
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      kafka: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }

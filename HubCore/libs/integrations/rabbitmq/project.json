@@ -1,0 +1,7 @@
+{
+  "name": "int-rabbitmq",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/integrations/rabbitmq/src",
+  "projectType": "library",
+  "tags": ["type:integration", "scope:plt"]
+}

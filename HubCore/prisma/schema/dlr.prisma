@@ -1,0 +1,20 @@
+/// Dealership with its time zone and weekly opening hours (docs/modules/dlr).
+model DlrDealership {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  code         String   @unique @db.VarChar(20)
+  name         String   @db.VarChar(100)
+  /// IANA time zone, e.g. Europe/London.
+  timeZone     String   @map("time_zone") @db.VarChar(64)
+  /// { "mon": { "open": "08:00", "close": "18:00" }, ..., "sun": null } in local time (BR-DLR-01).
+  openingHours Json     @map("opening_hours")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Referenced by other modules (foreign keys only; never query through these, D-24).
+  wksTechnicians  WksTechnician[]
+  wksServiceBays  WksServiceBay[]
+  schAppointments SchAppointment[]
+
+  @@map("dlr_dealership")
+}

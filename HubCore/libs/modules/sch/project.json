@@ -1,0 +1,7 @@
+{
+  "name": "mod-sch",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/modules/sch/src",
+  "projectType": "library",
+  "tags": ["type:module", "layer:workflow", "scope:sch"]
+}

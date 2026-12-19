@@ -1,0 +1,7 @@
+{
+  "name": "mod-dlr",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/modules/dlr/src",
+  "projectType": "library",
+  "tags": ["type:module", "layer:master-data", "scope:dlr"]
+}

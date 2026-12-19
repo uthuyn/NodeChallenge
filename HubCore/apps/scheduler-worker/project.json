@@ -1,0 +1,7 @@
+{
+  "name": "scheduler-worker",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/scheduler-worker/src",
+  "projectType": "application",
+  "tags": ["type:app"]
+}

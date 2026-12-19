@@ -1,0 +1,7 @@
+{
+  "name": "mod-wks",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/modules/wks/src",
+  "projectType": "library",
+  "tags": ["type:module", "layer:master-data", "scope:wks"]
+}

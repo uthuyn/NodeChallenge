@@ -1,0 +1,136 @@
+# Local stack (ADR-0009).
+#   docker compose up -d                  PostgreSQL only: all the app needs (in-memory bus, queue and cache).
+#   docker compose --profile full up -d   plus Kafka, RabbitMQ and Redis; then set in HubCore's environment:
+#     KAFKA_BROKERS=localhost:9092  RABBITMQ_URL=amqp://hub:hub@localhost:5672  REDIS_URL=redis://localhost:6379
+#   docker compose --profile app up -d --build
+#                                         the whole application, nothing else to install: PostgreSQL, migrations and
+#                                         demo seed (every start: the seed resets the demo data), the API on :3000
+#                                         (Scalar at /docs) and the booking UI on :8080.
+# Host ports can be moved with the HUB_*_PORT variables.
+name: hub
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: hub
+      POSTGRES_PASSWORD: hub
+      POSTGRES_DB: hub
+    ports:
+      - '${HUB_PG_PORT:-5432}:5432'
+    volumes:
+      # PostgreSQL 18 images keep data under /var/lib/postgresql/<major>/docker.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U hub -d hub']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    profiles: [full]
+    image: apache/kafka:4.3.0
+    environment:
+      # One combined broker/controller node in KRaft mode (no ZooKeeper).
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:${HUB_KAFKA_PORT:-9092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # The app creates its topics (one per event type); auto-creation stays off as in production.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      # The image defaults to /tmp/kafka-logs; keep the data in the named volume instead.
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - '${HUB_KAFKA_PORT:-9092}:9092'
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ['CMD-SHELL', '/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1']
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  rabbitmq:
+    profiles: [full]
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: hub
+      RABBITMQ_DEFAULT_PASS: hub
+    ports:
+      - '${HUB_RABBITMQ_PORT:-5672}:5672'
+      - '${HUB_RABBITMQ_UI_PORT:-15672}:15672'
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  redis:
+    profiles: [full]
+    image: redis:8-alpine
+    ports:
+      - '${HUB_REDIS_PORT:-6379}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Browser for HubWeb's Playwright smoke test (`pnpm test:e2e`): the tests and the servers run on the host, only
+  # Chromium runs here, so the host needs no browser libraries. Host network, so it reaches the Vite port.
+  playwright:
+    profiles: [e2e]
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
+    network_mode: host
+    init: true
+    user: pwuser
+    command: ['npx', '-y', 'playwright@1.66.1', 'run-server', '--port', '${HUB_PLAYWRIGHT_PORT:-3996}', '--host', '127.0.0.1']
+
+  # ---- profile `app`: the application in containers (README "Run with Docker only")
+  migrate:
+    profiles: [app]
+    build: { context: ./HubCore, target: build }
+    environment:
+      # The schema owner: migrations, the seed, and the password of the runtime role (D-40).
+      DATABASE_URL: postgresql://hub:hub@postgres:5432/hub
+      APP_DB_PASSWORD: ${HUB_APP_DB_PASSWORD:-hub_app} # local default; set a real one anywhere else
+    command: ['sh', '-c', 'pnpm db:migrate && pnpm db:app-role && pnpm db:seed']
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    profiles: [app]
+    build: { context: ./HubCore, target: runtime }
+    environment:
+      # The runtime role: rows only, no schema changes (D-40).
+      DATABASE_URL: postgresql://hub_app:${HUB_APP_DB_PASSWORD:-hub_app}@postgres:5432/hub
+      WEB_ORIGIN: http://localhost:${HUB_WEB_PORT:-8080}
+      API_DOCS_ENABLED: 'true'
+      LOG_LEVEL: info
+    ports:
+      - '${HUB_API_PORT:-3000}:3000'
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    profiles: [app]
+    build: ./HubWeb
+    ports:
+      - '${HUB_WEB_PORT:-8080}:8080'
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  kafkadata:
+  rabbitmqdata:

@@ -1,0 +1,7 @@
+{
+  "name": "plt-paging",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/plt/paging/src",
+  "projectType": "library",
+  "tags": ["type:platform", "scope:plt"]
+}

@@ -1,0 +1,20 @@
+/// Service type with a fixed duration and one required skill (docs/modules/cat).
+/// CHECK duration_minutes > 0 AND duration_minutes % 15 = 0 is in migration `cat_sch_constraints` (BR-CAT-01).
+model CatServiceType {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  code              String   @unique @db.VarChar(40)
+  name              String   @db.VarChar(100)
+  durationMinutes   Int      @map("duration_minutes")
+  /// wks_skill.code: referenced by code, with a cross-module foreign key on the unique code (BR-CAT-02, D-24).
+  requiredSkillCode String   @map("required_skill_code") @db.VarChar(40)
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  requiredSkill     WksSkill @relation(fields: [requiredSkillCode], references: [code], onDelete: Restrict)
+
+  // Referenced by other modules (foreign keys only; never query through these, D-24).
+  schAppointments SchAppointment[]
+
+  @@index([requiredSkillCode])
+  @@map("cat_service_type")
+}

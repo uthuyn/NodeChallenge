@@ -1,0 +1,19 @@
+# Weekly update pull requests (D-38): dependencies with security fixes, GitHub Actions and base images.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /HubCore
+    schedule: { interval: weekly }
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: npm
+    directory: /HubWeb
+    schedule: { interval: weekly }
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directories: [/HubCore, /HubWeb]
+    schedule: { interval: weekly }
