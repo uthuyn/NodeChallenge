@@ -3,12 +3,12 @@
  * These tests insert rows directly, bypassing the booking service, to prove the constraints on their own.
  * The referenced master data exists, because sch_appointment has foreign keys to dlr, cus, cat and wks (D-24).
  */
-import { PrismaClient } from '@plt/db';
+import { PrismaClient, type PrismaService } from '@plt/db';
 import { startTestDb, type TestDb } from '@plt/testing';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { exclusionViolation } from '../src/data/prisma-appointment.repository.js';
+import { exclusionViolation, PrismaAppointmentRepository } from '../src/data/prisma-appointment.repository.js';
 
 describe('sch_appointment constraints (PostgreSQL)', () => {
   let db: TestDb;
@@ -24,10 +24,31 @@ describe('sch_appointment constraints (PostgreSQL)', () => {
   let bayNo = 0;
   const bay = async () => (await prisma.wksServiceBay.create({ data: { dealershipId, name: `Bay ${++bayNo}` } })).id;
 
-  const appointment = async (o: { technicianId?: string; serviceBayId?: string; start: string; end: string }) => ({
+  /** A new vehicle of the test customer, so only the constraint under test can fire (BR-SCH-16 covers vehicles). */
+  let vinNo = 0;
+  const vehicle = async () =>
+    (
+      await prisma.cusVehicle.create({
+        data: {
+          customerId,
+          vin: `1HGBH41JXMN${String(++vinNo).padStart(6, '0')}`,
+          make: 'Make',
+          model: 'Model',
+          year: 2024,
+        },
+      })
+    ).id;
+
+  const appointment = async (o: {
+    technicianId?: string;
+    serviceBayId?: string;
+    vehicleId?: string;
+    start: string;
+    end: string;
+  }) => ({
     dealershipId,
     customerId,
-    vehicleId,
+    vehicleId: o.vehicleId ?? (await vehicle()),
     serviceTypeId,
     technicianId: o.technicianId ?? (await technician()),
     serviceBayId: o.serviceBayId ?? (await bay()),
@@ -55,7 +76,7 @@ describe('sch_appointment constraints (PostgreSQL)', () => {
       data: {
         id: customerId,
         name: 'Test Customer',
-        vehicles: { create: { id: vehicleId, vin: '1HGBH41JXMN109186', make: 'Make', model: 'Model', year: 2024 } },
+        vehicles: { create: { id: vehicleId, vin: '1HGBH41JXMN900000', make: 'Make', model: 'Model', year: 2024 } },
       },
     });
   });
@@ -91,6 +112,19 @@ describe('sch_appointment constraints (PostgreSQL)', () => {
     expect(exclusionViolation(new Error('connection reset'))).toBeNull();
   });
 
+  it('BR-SCH-16 rejects a second confirmed appointment for a vehicle that overlaps, at another technician and bay', async () => {
+    await prisma.schAppointment.create({ data: await appointment({ vehicleId, start: '16:00', end: '17:00' }) });
+    const error = await prisma.schAppointment
+      .create({ data: await appointment({ vehicleId, start: '16:30', end: '17:30' }) })
+      .catch((e: unknown) => e);
+    expect(String((error as Error).message)).toMatch(/sch_appointment_vehicle_no_overlap/);
+    expect(exclusionViolation(error)).toBe('sch_appointment_vehicle_no_overlap');
+    // Back-to-back is allowed for the vehicle too.
+    await expect(
+      prisma.schAppointment.create({ data: await appointment({ vehicleId, start: '17:00', end: '18:00' }) }),
+    ).resolves.toMatchObject({ status: 'confirmed' });
+  });
+
   it('BR-SCH-08 allows back-to-back appointments (half-open ranges)', async () => {
     const technicianId = await technician();
     const serviceBayId = await bay();
@@ -119,6 +153,53 @@ describe('sch_appointment constraints (PostgreSQL)', () => {
         data: await appointment({ technicianId, serviceBayId, start: '15:00', end: '16:00' }),
       }),
     ).resolves.toMatchObject({ status: 'confirmed' });
+  });
+
+  it('D-45 the bookings read returns exactly the overlapping confirmed rows of the dealership, and of the car anywhere', async () => {
+    const on13 = (hhmm: string) => new Date(`2027-01-13T${hhmm}:00Z`); // a day no other test uses
+    const row = async (start: string, end: string, extra: Record<string, unknown> = {}) =>
+      prisma.schAppointment.create({
+        data: {
+          ...(await appointment({ start: '00:00', end: '00:15' })),
+          startAt: on13(start),
+          endAt: on13(end),
+          ...extra,
+        },
+      });
+    const other = await prisma.dlrDealership.create({
+      data: { code: 'LDN-T2', name: 'Other', timeZone: 'Europe/London', openingHours: {} },
+    });
+    const elsewhere = async () => ({
+      dealershipId: other.id,
+      technicianId: (await prisma.wksTechnician.create({ data: { dealershipId: other.id, name: 'Tech' } })).id,
+      serviceBayId: (await prisma.wksServiceBay.create({ data: { dealershipId: other.id, name: `Bay ${++bayNo}` } }))
+        .id,
+    });
+    const car = await vehicle();
+
+    const inside = await row('09:30', '10:30');
+    await row('08:30', '10:00'); // ends when the slot starts
+    await row('11:30', '12:00'); // starts when the slot ends
+    await row('10:00', '11:00', { status: 'cancelled', cancelReason: 'Customer called', cancelledAt: new Date() });
+    await row('10:00', '11:00', await elsewhere()); // another dealership, another car
+    const carElsewhere = await row('11:00', '12:00', { ...(await elsewhere()), vehicleId: car });
+
+    const repo = new PrismaAppointmentRepository(prisma as unknown as PrismaService);
+    const found = await repo.booked(dealershipId, car, { start: on13('10:00'), end: on13('11:30') });
+    expect(found).toEqual([
+      expect.objectContaining({ technicianId: inside.technicianId, start: on13('09:30'), end: on13('10:30') }),
+      expect.objectContaining({ vehicleId: car, technicianId: carElsewhere.technicianId, start: on13('11:00') }),
+    ]);
+
+    // The index can answer the read's predicate (sequential scans switched off, so the plan shows what is usable).
+    const plan = await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe('SET LOCAL enable_seqscan = off');
+      return tx.$queryRaw<Array<{ 'QUERY PLAN': string }>>`
+        EXPLAIN SELECT 1 FROM sch_appointment
+        WHERE status = 'confirmed' AND dealership_id = ${dealershipId}::uuid
+          AND tstzrange(start_at, end_at, '[)') && tstzrange(${on13('10:00')}::timestamptz, ${on13('11:30')}::timestamptz, '[)')`;
+    });
+    expect(plan.map((p) => p['QUERY PLAN']).join('\n')).toContain('sch_appointment_dealership_period_idx');
   });
 
   it('D-24 rejects references to master data that does not exist', async () => {

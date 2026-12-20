@@ -34,10 +34,13 @@ export type NewAppointment = Pick<
   | 'serviceBayId'
   | 'start'
   | 'end'
-> & {
-  /** The confirm's Idempotency-Key, stored with the row (unique; BR-SCH-10, D-35). */
-  idempotencyKey?: string | undefined;
-};
+>;
+
+/** The values a confirm books: a confirmed appointment with exactly these is that confirm's own booking (D-42). */
+export type BookingMatch = Pick<
+  Appointment,
+  'dealershipId' | 'customerId' | 'vehicleId' | 'serviceTypeId' | 'technicianId' | 'serviceBayId' | 'start'
+>;
 
 export interface AppointmentListQuery {
   dealershipId: string;
@@ -58,24 +61,13 @@ export class SlotTakenError extends Error {
   }
 }
 
-/** Thrown by the data layer when another appointment already holds this Idempotency-Key (a racing retry won). */
-export class IdempotencyKeyTakenError extends Error {
-  constructor(readonly key: string) {
-    super('idempotency key already used by an appointment');
-    this.name = 'IdempotencyKeyTakenError';
-  }
-}
-
 /** Work done inside one database transaction (ADR-0006). */
 export interface AppointmentTransaction {
   /** `pg_advisory_xact_lock` on each id, in sorted order (no deadlocks); held until commit or rollback. */
   lockResources(ids: string[]): Promise<void>;
-  /** Confirmed appointments of the dealership that overlap the slot. */
-  booked(dealershipId: string, slot: Slot): Promise<BookedSlot[]>;
-  /**
-   * Inserts the appointment and its events (outbox) together; SlotTakenError on an exclusion violation,
-   * IdempotencyKeyTakenError when another appointment holds the key.
-   */
+  /** Confirmed appointments overlapping the slot: of the dealership, and of the vehicle at any dealership (BR-SCH-16). */
+  booked(dealershipId: string, vehicleId: string, slot: Slot): Promise<BookedSlot[]>;
+  /** Inserts the appointment and its events (outbox) together; SlotTakenError on an exclusion violation. */
   insert(appointment: NewAppointment, events: EventEnvelope[]): Promise<Appointment>;
   /** Reads with `SELECT … FOR UPDATE`. */
   findForUpdate(id: string): Promise<Appointment | null>;
@@ -85,10 +77,10 @@ export interface AppointmentTransaction {
 /** Port to sch's own table; implemented with Prisma in data/. */
 export abstract class AppointmentRepository {
   abstract findById(id: string): Promise<Appointment | null>;
-  /** The appointment created by the confirm with this Idempotency-Key, if any (BR-SCH-10). */
-  abstract findByIdempotencyKey(key: string): Promise<Appointment | null>;
+  /** The confirmed appointment with exactly these values, if any (BR-SCH-10, D-42). */
+  abstract findConfirmed(match: BookingMatch): Promise<Appointment | null>;
   /** Ordered by (start, id). */
   abstract list(query: AppointmentListQuery): Promise<Appointment[]>;
-  abstract booked(dealershipId: string, slot: Slot): Promise<BookedSlot[]>;
+  abstract booked(dealershipId: string, vehicleId: string, slot: Slot): Promise<BookedSlot[]>;
   abstract inTransaction<T>(work: (tx: AppointmentTransaction) => Promise<T>): Promise<T>;
 }

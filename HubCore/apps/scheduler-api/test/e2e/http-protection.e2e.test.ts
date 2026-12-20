@@ -15,7 +15,7 @@ import { createTestApp, startTestDb, type TestDb } from '@plt/testing';
 import { FixedClock } from '@plt/time';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { booking, createWorld, NOW, type World } from './world.js';
+import { booking, createWorld, NOW, pinned, type World } from './world.js';
 
 const READS = 5;
 const WRITES = 2;
@@ -54,7 +54,7 @@ const confirm = (ip: string, start: string) =>
     method: 'POST',
     url: '/v1/sch/appointments',
     headers: { 'idempotency-key': uuidv7() },
-    payload: booking(world, start),
+    payload: pinned(world, start),
     remoteAddress: ip,
   });
 
@@ -117,7 +117,7 @@ describe('body limit (D-39)', () => {
   });
 
   it('a normal booking body is far below the limit', () => {
-    expect(JSON.stringify(booking(world, '2027-01-15T09:00:00Z')).length).toBeLessThan(400);
+    expect(JSON.stringify(pinned(world, '2027-01-15T09:00:00Z')).length).toBeLessThan(400);
   });
 });
 

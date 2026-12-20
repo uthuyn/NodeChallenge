@@ -22,8 +22,6 @@ model SchAppointment {
   /// Booking reference shown to people: a Snowflake id (D-36). Made by the API; the database default (worker 1023)
   /// covers the seed, tests and rows that existed before the column.
   reference     BigInt    @unique @default(dbgenerated("sch_next_reference()"))
-  /// The Idempotency-Key of the confirm that created it (BR-SCH-10, D-35); null for seeded rows.
-  idempotencyKey String?  @unique @map("idempotency_key") @db.Uuid
 
   dealership  DlrDealership  @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
   customer    CusCustomer    @relation(fields: [customerId], references: [id], onDelete: Restrict)

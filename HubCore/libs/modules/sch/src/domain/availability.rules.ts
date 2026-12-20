@@ -83,6 +83,7 @@ export function openingHoursProblem(slot: Slot, dealership: DealershipInfo): Boo
 export interface BookedSlot extends Slot {
   technicianId: string;
   serviceBayId: string;
+  vehicleId: string;
   status: 'confirmed' | 'cancelled';
 }
 
@@ -98,6 +99,17 @@ export function busyResources(slot: Slot, booked: readonly BookedSlot[]): BusyRe
     technicianIds: new Set(blocking.map((b) => b.technicianId)),
     serviceBayIds: new Set(blocking.map((b) => b.serviceBayId)),
   };
+}
+
+/** BR-SCH-16: the vehicle's confirmed appointment overlapping the slot, at any bay or dealership (D-43). */
+export function vehicleProblem(vehicleId: string, slot: Slot, booked: readonly BookedSlot[]): BookingProblem | null {
+  const clash = booked.find((b) => b.status === 'confirmed' && b.vehicleId === vehicleId && overlaps(slot, b));
+  return clash
+    ? {
+        code: 'sch.vehicle_already_booked',
+        params: { vehicleId, start: clash.start.toISOString(), end: clash.end.toISOString() },
+      }
+    : null;
 }
 
 export interface Assignment {

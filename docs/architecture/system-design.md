@@ -31,7 +31,7 @@
 ---
 
 ## 2. Scope
-**In:** booking preview and confirm with automatic or requested technician/bay, read and list appointments, cancel, read-only master data (dealerships, technicians, bays, skills, service types, customers, vehicles), events and notification jobs, API docs, a demo UI.
+**In:** booking preview (automatic or requested technician/bay) and confirm of the previewed pair, read and list appointments, cancel, read-only master data (dealerships, technicians, bays, skills, service types, customers, vehicles), events and notification jobs, API docs, a demo UI.
 **Out (with how it would be added in [expansion-plan.md](expansion-plan.md)):** authentication and permissions, multi-tenancy, editing master data, deleting records (soft delete; release 1 only deactivates master data and cancels appointments), technician shifts/leave, temporary slot holds, rescheduling as one command, "next free time" search, waitlists and overbooking, payments and deposits, localization.
 
 ---
@@ -213,7 +213,6 @@ erDiagram
     timestamptz end_at
     string status "confirmed | cancelled"
     string cancel_reason
-    uuid idempotency_key UK "D-35"
     int version
     timestamptz created_at
     timestamptz updated_at
@@ -256,9 +255,10 @@ All lines are foreign keys; those labelled *cross-module FK* are the ones droppe
 - `CHECK (end_at > start_at)`.
 - Exclusion constraints (extension `btree_gist`), the database-level guarantee against double booking:
   `EXCLUDE USING gist (technician_id WITH =, tstzrange(start_at, end_at, '[)') WITH &&) WHERE (status = 'confirmed')`
-  and the same for `service_bay_id`.
+  and the same for `service_bay_id` and `vehicle_id` (a car is never in two appointments at once, BR-SCH-16).
 - Index `(dealership_id, start_at)` for calendar lists (keyset paging by `start_at, id`).
-- The two exclusion constraints also serve as the GiST indexes for the "who is busy in this range" queries.
+- GiST index `(dealership_id, tstzrange(start_at, end_at, '[)')) WHERE status = 'confirmed'`: the "who is busy at this dealership in this range" read of preview and confirm (D-45).
+- The vehicle exclusion constraint also serves as the GiST index for "is this car booked in this range".
 
 Ids are UUIDv7 (time-ordered, index-friendly). All instants are `timestamptz` in UTC; the dealership time zone is applied in the application.
 
@@ -304,7 +304,7 @@ Content-Type: application/json
 ```
 When booking is not possible: `{ "valid": false, "preview": null, "problems": [{ "code": "sch.no_technician_free", "message": "…", "params": { … } }] }`.
 
-**Confirm** takes the same body plus optional `technicianId` / `serviceBayId` (the values from the preview). Omitted → the server picks (one-step booking).
+**Confirm** takes the same body plus the **required** `technicianId` / `serviceBayId` from the preview (D-41). The server never swaps them: if either was taken meanwhile, the answer is `409 sch.resource_unavailable` with a suggestion, the client previews again, and with nobody free it asks for another time.
 
 ---
 
@@ -331,17 +331,18 @@ sequenceDiagram
   U->>C: POST /v1/sch/appointments (Idempotency-Key, technicianId, serviceBayId)
   C->>C: idempotency check (plt): replay stored response if key seen
   C->>B: confirm(input)
+  B->>B: check references and time (no database read of bookings, D-44)
   B->>DB: BEGIN
-  B->>DB: pg_advisory_xact_lock(technicianId), (serviceBayId) in sorted order
-  B->>DB: re-check overlaps for these two resources
-  alt both still free
+  B->>DB: pg_advisory_xact_lock(technicianId), (serviceBayId), (vehicleId) in sorted order
+  B->>DB: read bookings, check overlaps for the pair and the vehicle
+  alt all still free
     B->>DB: INSERT sch_appointment + INSERT plt_outbox (sch.appointment.confirmed)
     B->>DB: COMMIT
     C-->>U: 201 Created + Location + appointment
   else taken since the preview
     B->>DB: ROLLBACK
-    B->>B: pick another free technician/bay for the same start
-    C-->>U: 409 sch.resource_unavailable + params.suggestion
+    B->>B: own booking? (a retry, D-42) else pick another free technician/bay for the same start
+    C-->>U: 409 sch.resource_unavailable + params.suggestion (or 201 with the own booking)
   end
 ```
 
@@ -395,7 +396,7 @@ Each significant choice has an Architecture Decision Record with the options tha
 | Validation and contract | **Zod 4** (Nest's built-in Standard Schema pipe), OpenAPI 3.0 generated from the same schemas | One schema gives runtime validation, TypeScript types and documentation, so they cannot drift. |
 | API docs | **Scalar** at `/docs` | Clean, searchable reference with "try it" requests; good for reviewers and partners. |
 | Database | **PostgreSQL 18** | Transactions, advisory locks and **exclusion constraints on time ranges**: the database itself can forbid overlapping bookings. Mature replicas, partitioning and JSONB for later phases. |
-| Data access | **Prisma 7** (`@prisma/adapter-pg`), multi-file schema (one file per module) | Typed queries and migrations; raw SQL only where Prisma has no syntax (exclusion constraints, advisory locks), kept in `data/` with tests. |
+| Data access | **Prisma 7** (`@prisma/adapter-pg`), multi-file schema (one file per module) | Typed queries and migrations; raw SQL only where Prisma has no syntax (range queries, exclusion constraints, advisory locks), kept in `data/` with tests. |
 | Events | Transactional **outbox** + `EventBus` port; **Kafka** adapter | Outbox gives "event if and only if the change committed". Kafka is the usual backbone for dealer-system integration, with ordering per key and replay. |
 | Jobs | `JobQueue` port; **RabbitMQ** adapter | Per-message acknowledgement, retries, delayed and dead-letter queues suit notification jobs better than a log. |
 | Cache | `Cache` port; **Redis** adapter | Shared cache across API instances for reference data; in-memory TTL map when absent. |
@@ -454,8 +455,8 @@ phase 1; a secrets store for the database passwords; TLS (terminated at the ingr
 |---|---|---|
 | Unit | Availability rules, opening hours across time zones and DST, overlap edge cases (touching, contained, identical), resource picking, state machine (table-driven) | Vitest, no database, ports faked |
 | Integration | Repositories, exclusion constraints, advisory locks, outbox writes | Vitest + Testcontainers PostgreSQL |
-| End-to-end (API) | Preview → confirm; requested vs automatic resources; every error code of the catalog; idempotent replay; cancel frees the slot | Vitest + Fastify `inject` against the real app and a real database |
-| Concurrency | 50 parallel confirms of one technician and bay → exactly one `201`, 49 `409` with a suggestion; 50 automatic confirms for 2 technicians and 2 bays → two win, never sharing one; one `Idempotency-Key` sent 50 times at once → one booking | e2e (`concurrency.e2e.test.ts`) |
+| End-to-end (API) | Preview → confirm; automatic and requested resources in the preview; confirm without the pair → `400`; every error code of the catalog; idempotent replay; cancel frees the slot | Vitest + Fastify `inject` against the real app and a real database |
+| Concurrency | 50 parallel confirms of one technician and bay from two customers → one booking: the winner's identical requests get it back (`201`), the other customer's `409` with a suggestion; 50 confirms over three overlapping technician/bay pairs → at most two win, never sharing a technician or bay; one `Idempotency-Key` sent 50 times at once → one booking | e2e (`concurrency.e2e.test.ts`) |
 | Contract | Committed `openapi.json` equals the generated one; HubWeb client compiles against it | CI |
 | Architecture | Boundary lint; cross-module foreign keys only in allowed directions and `RESTRICT`; error catalog ↔ code | ESLint, tests |
 | Load | Every growth phase, stress steps to the knee, contention, spike and a 30-minute soak on one size-limited instance; latency targets of §1.2 as thresholds; an SQL overlap check after every run ([plan](../project/load-test-plan.md), [results](../project/load-test-results.md)) | k6 in Docker |

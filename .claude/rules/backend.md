@@ -32,7 +32,7 @@ Full conventions: `docs/architecture/conventions.md`. Error model: `docs/archite
 - Tables `<prefix>_<entity>`, schema file `prisma/schema/<prefix>.prisma`. A module writes only its own tables.
 - Foreign keys across modules are kept while modules share one database (D-24): allowed directions only (`sch` → `dlr`/`wks`/`cat`/`cus`, `wks` → `dlr`, `cat` → `wks`), `onDelete: Restrict`. Back-relation fields on the referenced model are named `<ownerPrefix><Entities>` (`wksTechnicians`) and never used in queries. References are still checked through the ports; the keys are a safety net.
 - Apps connect as the runtime role `hub_app` (rows only, D-40); migrations run as the owner `hub`. A new table needs no grant (default privileges), and the `db-roles` test checks every table.
-- Migrations are forward-only. Raw SQL only where Prisma has no syntax (exclusion constraints, advisory locks), with every value bound.
+- Migrations are forward-only. Raw SQL only where Prisma has no syntax (exclusion constraints, advisory locks, range queries such as `&&`), with every value bound.
 
 ## Tests
 - Vitest. Unit tests for pure rules (no DB); integration tests on Testcontainers PostgreSQL; e2e through `app.inject`.

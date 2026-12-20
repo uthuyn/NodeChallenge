@@ -51,7 +51,7 @@ docker compose "${files[@]}" "${profiles[@]}" run --rm --no-deps "${envs[@]}" k6
 kill $sampler 2> /dev/null || true
 
 {
-  echo '-- overlaps (technician, bay), appointments, cancelled'
+  echo '-- overlaps (technician, bay), appointments, cancelled, overlaps (vehicle), booked in the run, cancelled in the run'
   psql "$(grep -v '^--' HubCore/load/check-overlaps.sql)"
   echo '-- slowest statements (total ms, calls, mean ms)'
   psql "SELECT round(total_exec_time), calls, round(mean_exec_time::numeric, 2), left(regexp_replace(query, '\s+', ' ', 'g'), 110)

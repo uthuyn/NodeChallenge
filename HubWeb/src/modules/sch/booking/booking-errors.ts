@@ -17,6 +17,7 @@ const TEXT: Record<string, string | ((params: Record<string, unknown>) => string
       not_on_grid: 'Appointments start every 15 minutes.',
     })[String(params.reason)] ?? 'That start time cannot be booked.',
   'sch.resource_unavailable': 'Someone booked that technician or bay a moment ago.',
+  'sch.vehicle_already_booked': 'This vehicle already has an appointment at that time. Pick another time.',
   'core.value_not_allowed': 'The vehicle does not belong to this customer, or a choice does not fit the dealership.',
   'core.not_found': 'Something you chose no longer exists. Please start again.',
   'core.idempotency_request_in_progress': 'Your booking is still being processed. Wait a moment and try again.',

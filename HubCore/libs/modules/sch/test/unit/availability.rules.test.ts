@@ -6,6 +6,7 @@ import {
   overlaps,
   slotFor,
   startTimeProblem,
+  vehicleProblem,
 } from '../../src/domain/availability.rules.js';
 import { bay, booked, dealership, NOW, t, technician } from './fixtures.js';
 
@@ -145,6 +146,27 @@ describe('busy resources', () => {
   it('BR-SCH-11 a cancelled appointment never blocks', () => {
     const busy = busyResources(s, [booked('t-1', 'b-1', '2027-01-12T09:00:00Z', '2027-01-12T10:30:00Z', 'cancelled')]);
     expect(busy.technicianIds.size + busy.serviceBayIds.size).toBe(0);
+  });
+});
+
+describe('BR-SCH-16 one vehicle, one appointment at a time', () => {
+  const s = slot('2027-01-12T09:00:00Z', '2027-01-12T10:30:00Z');
+  const of = (vehicleId: string, start: string, end: string, status: 'confirmed' | 'cancelled' = 'confirmed') =>
+    booked('t-9', 'b-9', start, end, status, vehicleId);
+
+  it('BR-SCH-16 the vehicle booked at another bay in an overlapping slot is refused, naming that appointment', () => {
+    expect(vehicleProblem('v-1', s, [of('v-1', '2027-01-12T10:00:00Z', '2027-01-12T11:00:00Z')])).toEqual({
+      code: 'sch.vehicle_already_booked',
+      params: { vehicleId: 'v-1', start: '2027-01-12T10:00:00.000Z', end: '2027-01-12T11:00:00.000Z' },
+    });
+  });
+
+  it('BR-SCH-16 back-to-back, cancelled or another vehicle does not block', () => {
+    expect(vehicleProblem('v-1', s, [of('v-1', '2027-01-12T10:30:00Z', '2027-01-12T11:00:00Z')])).toBeNull();
+    expect(
+      vehicleProblem('v-1', s, [of('v-1', '2027-01-12T09:00:00Z', '2027-01-12T10:30:00Z', 'cancelled')]),
+    ).toBeNull();
+    expect(vehicleProblem('v-1', s, [of('v-2', '2027-01-12T09:00:00Z', '2027-01-12T10:30:00Z')])).toBeNull();
   });
 });
 

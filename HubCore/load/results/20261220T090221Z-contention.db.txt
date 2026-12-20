@@ -1,0 +1,9 @@
+-- overlaps (technician, bay), appointments, cancelled, overlaps (vehicle), booked in the run, cancelled in the run
+0,0,1000115,100113,0,115,113
+-- slowest statements (total ms, calls, mean ms)
+626739,60576,10.35,SELECT pg_advisory_xact_lock(hashtextextended($1, $2))
+6434,61424,0.10,SELECT technician_id, service_bay_id, vehicle_id, start_at, end_at FROM sch_appointment WHERE status = $5 AND 
+2655,61424,0.04,SELECT "public"."wks_technician"."id", "public"."wks_technician"."dealership_id", "public"."wks_technician"."n
+2604,1,2603.54,SELECT (SELECT count(*) FROM sch_appointment a JOIN sch_appointment b ON a.technician_id = b.technician_id AND
+1075,61424,0.02,SELECT "public"."wks_service_bay"."id", "public"."wks_service_bay"."dealership_id", "public"."wks_service_bay"
+1059,20192,0.05,INSERT INTO plt_idempotency_key (key, request_hash, status, expires_at) VALUES ($1, $2, $5, $3) ON CONFLICT (k

@@ -1,8 +1,8 @@
-import { DATABASE_WORKER_ID, decodeSnowflake } from '@plt/ids';
+import { DATABASE_WORKER_ID, decodeSnowflake, formatReference, parseReference } from '@plt/ids';
 import pg from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { booking, confirm, type Harness, NOW, preview, startHarness } from './world.js';
+import { booking, confirm, type Harness, NOW, pinned, preview, startHarness } from './world.js';
 
 let h: Harness;
 beforeAll(async () => {
@@ -80,9 +80,18 @@ describe('preview → confirm → read → cancel', () => {
     expect(read.json()).toEqual(body);
   });
 
-  it('BR-SCH-04 BR-SCH-07 a busy technician and bay are skipped; when all are busy the code says which', async () => {
-    const first = await confirm(h.app, booking(h.world, day(7)));
-    const second = await confirm(h.app, booking(h.world, day(7, '09:30')));
+  it('BR-SCH-04 BR-SCH-07 the preview skips a busy technician and bay; when all are busy it says which', async () => {
+    /** The real flow (D-41): preview, then confirm the previewed pair. */
+    const book = async (start: string, n: 0 | 1) => {
+      const who = { customerId: h.world.customers[n], vehicleId: h.world.vehicles[n] }; // one car each (BR-SCH-16)
+      const p = (await preview(h.app, booking(h.world, start, who))).json().preview;
+      return confirm(
+        h.app,
+        pinned(h.world, start, { ...who, technicianId: p.technician.id, serviceBayId: p.serviceBay.id }),
+      );
+    };
+    const first = await book(day(7), 0);
+    const second = await book(day(7, '09:30'), 1);
     expect(first.json()).toMatchObject({
       technician: { id: h.world.technicians[0] },
       serviceBay: { id: h.world.bays[0] },
@@ -92,31 +101,83 @@ describe('preview → confirm → read → cancel', () => {
       serviceBay: { id: h.world.bays[1] },
     });
 
-    const third = await confirm(h.app, booking(h.world, day(7, '10:00')));
-    expect(third.statusCode).toBe(409);
-    expect(third.json()).toMatchObject({ code: 'sch.no_technician_free' });
-    const asPreview = (await preview(h.app, booking(h.world, day(7, '10:00')))).json();
+    const third = { customerId: h.world.customers[2], vehicleId: h.world.vehicles[2] };
+    const asPreview = (await preview(h.app, booking(h.world, day(7, '10:00'), third))).json();
     expect(asPreview.valid).toBe(false);
     expect(asPreview.problems.map((p: { code: string }) => p.code)).toEqual([
       'sch.no_technician_free',
       'sch.no_service_bay_free',
     ]);
     expect(asPreview.problems[0].message).toBe('No qualified technician is free at this time.');
+    // Confirming a busy pair anyway: a conflict without a suggestion, because nothing is free (BR-SCH-09).
+    const busy = await confirm(h.app, pinned(h.world, day(7, '10:00'), third));
+    expect(busy.statusCode).toBe(409);
+    expect(busy.json()).toMatchObject({ code: 'sch.resource_unavailable' });
+    expect(busy.json().params.suggestion).toBeUndefined();
   });
 
   it('BR-SCH-05 a free technician does not help when every bay is busy', async () => {
-    // Tyre-only technician 3 cannot do a full service, so book bays with technicians 1 and 2, then ask again.
-    await confirm(h.app, booking(h.world, day(8)));
-    await confirm(h.app, booking(h.world, day(8)));
-    const res = await confirm(h.app, booking(h.world, day(8)));
-    expect(res.statusCode).toBe(409);
-    expect(['sch.no_technician_free', 'sch.no_service_bay_free']).toContain(res.json().code);
+    // Tyre-only technician 3 cannot do a full service, so book both bays with technicians 1 and 2, then preview.
+    const pair = (n: 0 | 1) => ({
+      technicianId: h.world.technicians[n],
+      serviceBayId: h.world.bays[n],
+      customerId: h.world.customers[n],
+      vehicleId: h.world.vehicles[n],
+    });
+    expect((await confirm(h.app, pinned(h.world, day(8), pair(0)))).statusCode).toBe(201);
+    expect((await confirm(h.app, pinned(h.world, day(8), pair(1)))).statusCode).toBe(201);
+    const third = { customerId: h.world.customers[2], vehicleId: h.world.vehicles[2] };
+    const asPreview = (await preview(h.app, booking(h.world, day(8), third))).json();
+    expect(asPreview.valid).toBe(false);
+    expect(asPreview.problems.map((p: { code: string }) => p.code)).toContain('sch.no_service_bay_free');
+  });
+
+  it('BR-SCH-16 one vehicle cannot be in two appointments at once, at another bay or another dealership', async () => {
+    expect((await confirm(h.app, pinned(h.world, day(23)))).statusCode).toBe(201); // vehicle 1, 09:00–10:30
+    const otherPair = { technicianId: h.world.technicians[1], serviceBayId: h.world.bays[1] };
+
+    const asPreview = (await preview(h.app, booking(h.world, day(23, '09:30')))).json();
+    expect(asPreview).toMatchObject({ valid: false, problems: [{ code: 'sch.vehicle_already_booked' }] });
+    const again = await confirm(h.app, pinned(h.world, day(23, '09:30'), otherPair));
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toMatchObject({
+      code: 'sch.vehicle_already_booked',
+      params: { vehicleId: h.world.vehicles[0], start: day(23), end: day(23, '10:30') },
+    });
+    expect(again.json().params.suggestion).toBeUndefined();
+
+    const elsewhere = await confirm(
+      h.app,
+      pinned(h.world, day(23), {
+        dealershipId: h.world.otherDealershipId,
+        technicianId: h.world.otherDealershipTechnicianId,
+        serviceBayId: h.world.otherDealershipBayId,
+      }),
+    );
+    expect(elsewhere.statusCode).toBe(409);
+    expect(elsewhere.json()).toMatchObject({ code: 'sch.vehicle_already_booked' });
+
+    // Back-to-back is fine (BR-SCH-08).
+    expect((await confirm(h.app, pinned(h.world, day(23, '10:30'), otherPair))).statusCode).toBe(201);
+  });
+
+  it('BR-SCH-09 confirm requires the technician and bay from the preview (D-41)', async () => {
+    const res = await confirm(h.app, booking(h.world, day(9)));
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'core.invalid_input' });
+    expect(res.json().details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ field: 'technicianId' }),
+        expect.objectContaining({ field: 'serviceBayId' }),
+      ]),
+    );
+    expect(await h.prisma.schAppointment.count({ where: { startAt: new Date(day(9)) } })).toBe(0);
   });
 
   it('BR-SCH-08 back-to-back appointments on one technician and bay are allowed', async () => {
     const ids = { technicianId: h.world.technicians[0], serviceBayId: h.world.bays[0] };
-    expect((await confirm(h.app, booking(h.world, day(11, '09:00'), ids))).statusCode).toBe(201);
-    expect((await confirm(h.app, booking(h.world, day(11, '10:30'), ids))).statusCode).toBe(201);
+    expect((await confirm(h.app, pinned(h.world, day(11, '09:00'), ids))).statusCode).toBe(201);
+    expect((await confirm(h.app, pinned(h.world, day(11, '10:30'), ids))).statusCode).toBe(201);
   });
 
   it('BR-SCH-09 a slot taken after the preview gives 409 resource_unavailable with a same-start suggestion', async () => {
@@ -124,9 +185,9 @@ describe('preview → confirm → read → cancel', () => {
     const chosen = { technicianId: proposal.technician.id, serviceBayId: proposal.serviceBay.id };
     // Someone else confirms the same technician and bay first.
     const other = { customerId: h.world.customers[1], vehicleId: h.world.vehicles[1] };
-    expect((await confirm(h.app, booking(h.world, day(12), { ...chosen, ...other }))).statusCode).toBe(201);
+    expect((await confirm(h.app, pinned(h.world, day(12), { ...chosen, ...other }))).statusCode).toBe(201);
 
-    const late = await confirm(h.app, booking(h.world, day(12), chosen));
+    const late = await confirm(h.app, pinned(h.world, day(12), chosen));
     expect(late.statusCode).toBe(409);
     expect(late.json()).toMatchObject({
       code: 'sch.resource_unavailable',
@@ -145,7 +206,7 @@ describe('preview → confirm → read → cancel', () => {
 
   it('BR-SCH-11 cancel frees the slot at once and writes one event; cancelling twice is not allowed', async () => {
     const ids = { technicianId: h.world.technicians[0], serviceBayId: h.world.bays[0] };
-    const booked = (await confirm(h.app, booking(h.world, day(13), ids))).json();
+    const booked = (await confirm(h.app, pinned(h.world, day(13), ids))).json();
     const cancel = (id: string, reason = 'Customer called to cancel') =>
       h.app.inject({ method: 'POST', url: `/v1/sch/appointments/${id}:cancel`, payload: { reason } });
 
@@ -161,7 +222,7 @@ describe('preview → confirm → read → cancel', () => {
     expect(events.map((e) => e.type)).toEqual(['sch.appointment.confirmed', 'sch.appointment.cancelled']);
     expect(events[1]!.payload).toMatchObject({ appointmentId: booked.id, reason: 'Customer called to cancel' });
 
-    expect((await confirm(h.app, booking(h.world, day(13), ids))).statusCode).toBe(201);
+    expect((await confirm(h.app, pinned(h.world, day(13), ids))).statusCode).toBe(201);
 
     const again = await cancel(booked.id);
     expect(again.statusCode).toBe(409);
@@ -173,7 +234,7 @@ describe('preview → confirm → read → cancel', () => {
   });
 
   it('BR-SCH-14 an appointment that has started cannot be cancelled', async () => {
-    const booked = (await confirm(h.app, booking(h.world, day(14)))).json();
+    const booked = (await confirm(h.app, pinned(h.world, day(14)))).json();
     h.clock.set(day(14, '09:15'));
     try {
       const res = await h.app.inject({
@@ -214,7 +275,11 @@ describe('preview → confirm → read → cancel', () => {
       next = page.page.next;
     }
     expect(seen).toEqual([...seen].sort());
-    expect(seen.length).toBe(await h.prisma.schAppointment.count());
+    expect(seen.length).toBe(
+      await h.prisma.schAppointment.count({
+        where: { dealershipId: h.world.dealershipId, startAt: { gte: new Date(day(5)), lt: new Date(day(20)) } },
+      }),
+    );
 
     const cancelled = (
       await h.app.inject({
@@ -228,8 +293,9 @@ describe('preview → confirm → read → cancel', () => {
 });
 
 describe('rejected bookings', () => {
+  /** Confirms `body` with technician 1 and bay 1 unless it names its own (D-41). */
   const expectProblem = async (body: object, status: number, code: string, params?: object) => {
-    const res = await confirm(h.app, body);
+    const res = await confirm(h.app, { technicianId: h.world.technicians[0], serviceBayId: h.world.bays[0], ...body });
     expect(res.statusCode, res.body).toBe(status);
     expect(res.json()).toMatchObject({ code, ...(params ? { params } : {}) });
     expect(res.headers['content-type']).toContain('application/problem+json');
@@ -240,21 +306,17 @@ describe('rejected bookings', () => {
     await expectProblem(booking(h.world, day(10, '10:00')), 422, 'sch.outside_opening_hours'); // Sunday
   });
 
-  it('BR-SCH-03 nobody at the dealership has the skill', async () => {
-    await expectProblem(
-      booking(h.world, day(5), { serviceTypeId: h.world.evCheckId }),
-      409,
-      'sch.no_qualified_technician',
-      {
-        dealershipId: h.world.dealershipId,
-        skillCode: 'ev_high_voltage',
-      },
-    );
+  it('BR-SCH-03 nobody at the dealership has the skill (a preview problem; no pair to confirm)', async () => {
     const asPreview = (await preview(h.app, booking(h.world, day(5), { serviceTypeId: h.world.evCheckId }))).json();
     expect(asPreview).toMatchObject({
       valid: false,
       preview: null,
-      problems: [{ code: 'sch.no_qualified_technician' }],
+      problems: [
+        {
+          code: 'sch.no_qualified_technician',
+          params: { dealershipId: h.world.dealershipId, skillCode: 'ev_high_voltage' },
+        },
+      ],
     });
   });
 
@@ -318,15 +380,17 @@ describe('rejected bookings', () => {
 });
 
 describe('D-36 booking reference', () => {
-  it('each booking gets a Snowflake reference: a decimal string from the API worker, unique and increasing', async () => {
-    const a = (await confirm(h.app, booking(h.world, day(25)))).json();
-    const b = (await confirm(h.app, booking(h.world, day(26)))).json();
-    for (const x of [a, b]) expect(x.reference).toMatch(/^\d{1,19}$/);
-    expect(BigInt(b.reference) > BigInt(a.reference)).toBe(true);
+  it('each booking gets a Snowflake reference from the API worker, unique; D-46 shown as 12 Base32 characters', async () => {
+    const a = (await confirm(h.app, pinned(h.world, day(25)))).json();
+    const b = (await confirm(h.app, pinned(h.world, day(26)))).json();
+    for (const x of [a, b])
+      expect(x.reference).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
+    // Same millisecond on the test clock: unique, but the random start may wrap, so not ordered.
+    expect(b.reference).not.toBe(a.reference);
     // Made by this API process (worker 0) at booking time; the database default uses worker 1023.
-    expect(decodeSnowflake(a.reference)).toMatchObject({ at: new Date(NOW), workerId: 0 });
+    expect(decodeSnowflake(parseReference(a.reference))).toMatchObject({ at: new Date(NOW), workerId: 0 });
     const row = await h.prisma.schAppointment.findUniqueOrThrow({ where: { id: a.id } });
-    expect(row.reference.toString()).toBe(a.reference);
+    expect(formatReference(row.reference)).toBe(a.reference);
     // Read back, listed and replayed with the same reference.
     expect((await h.app.inject({ method: 'GET', url: `/v1/sch/appointments/${a.id}` })).json().reference).toBe(
       a.reference,
@@ -340,7 +404,6 @@ describe('D-36 booking reference', () => {
         ...row,
         id: uuidv7(),
         reference: undefined,
-        idempotencyKey: null,
         startAt: new Date(day(27, '13:00')),
         endAt: new Date(day(27, '14:30')),
       },
@@ -353,7 +416,7 @@ describe('D-36 booking reference', () => {
 describe('BR-SCH-10 idempotency', () => {
   it('BR-SCH-10 the same key and body replays the first response and books once', async () => {
     const key = uuidv7();
-    const body = booking(h.world, day(15));
+    const body = pinned(h.world, day(15));
     const first = await confirm(h.app, body, key);
     const again = await confirm(h.app, { ...body }, key);
     expect(first.statusCode).toBe(201);
@@ -366,8 +429,8 @@ describe('BR-SCH-10 idempotency', () => {
 
   it('BR-SCH-10 the same key with a different body is rejected', async () => {
     const key = uuidv7();
-    await confirm(h.app, booking(h.world, day(18)), key);
-    const res = await confirm(h.app, booking(h.world, day(18, '11:00')), key);
+    await confirm(h.app, pinned(h.world, day(18)), key);
+    const res = await confirm(h.app, pinned(h.world, day(18, '11:00')), key);
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ code: 'core.idempotency_key_reused', params: { key } });
   });
@@ -376,17 +439,17 @@ describe('BR-SCH-10 idempotency', () => {
     const missing = await h.app.inject({
       method: 'POST',
       url: '/v1/sch/appointments',
-      payload: booking(h.world, day(19)),
+      payload: pinned(h.world, day(19)),
     });
     expect(missing.statusCode).toBe(400);
     expect(missing.json().details).toEqual([expect.objectContaining({ field: 'Idempotency-Key', rule: 'required' })]);
-    const bad = await confirm(h.app, booking(h.world, day(19)), 'abc');
+    const bad = await confirm(h.app, pinned(h.world, day(19)), 'abc');
     expect(bad.json().details).toEqual([expect.objectContaining({ field: 'Idempotency-Key', rule: 'format' })]);
   });
 
-  it('BR-SCH-10 a retry after the stored response was lost gets the same appointment and books nothing (D-35)', async () => {
+  it('BR-SCH-10 a retry after the stored response was lost gets the same appointment and books nothing (D-42)', async () => {
     const key = uuidv7();
-    const body = booking(h.world, day(21));
+    const body = pinned(h.world, day(21));
     const first = await confirm(h.app, body, key);
     expect(first.statusCode).toBe(201);
     // The process died after the booking committed, before the response was stored: no replayable answer is left.
@@ -398,35 +461,30 @@ describe('BR-SCH-10 idempotency', () => {
     expect(retry.headers.location).toBe(first.headers.location);
     expect(await h.prisma.schAppointment.count({ where: { startAt: new Date(day(21)) } })).toBe(1);
     expect(await h.prisma.pltOutbox.count({ where: { aggregateId: first.json().id } })).toBe(1); // one event only
-
-    // The same key for a different booking is still refused, even with the stored answer gone.
-    await h.prisma.pltIdempotencyKey.deleteMany({ where: { key } });
-    const other = await confirm(h.app, booking(h.world, day(21, '13:00')), key);
-    expect(other.statusCode).toBe(409);
-    expect(other.json()).toMatchObject({ code: 'core.idempotency_key_reused', params: { key } });
   });
 
-  it('BR-SCH-10 the database allows one appointment per idempotency key (D-35)', async () => {
-    const key = uuidv7();
-    const first = (await confirm(h.app, booking(h.world, day(22)), key)).json();
-    const row = await h.prisma.schAppointment.findUniqueOrThrow({ where: { id: first.id } });
-    expect(row.idempotencyKey).toBe(key);
-    await expect(
-      h.prisma.schAppointment.create({
-        data: {
-          ...row,
-          id: uuidv7(),
-          reference: undefined, // a fresh one from the database default: only the key is the same
-          startAt: new Date(day(22, '13:00')),
-          endAt: new Date(day(22, '14:30')),
-        },
-      }),
-    ).rejects.toThrow(/idempotency_key/);
+  it('BR-SCH-10 the same booking sent again with a new key gets the same appointment (two tabs, D-42)', async () => {
+    const body = pinned(h.world, day(22));
+    const first = await confirm(h.app, body, uuidv7());
+    const second = await confirm(h.app, body, uuidv7());
+    expect(first.statusCode).toBe(201);
+    expect(second.statusCode).toBe(201);
+    expect(second.json().id).toBe(first.json().id);
+    expect(await h.prisma.schAppointment.count({ where: { startAt: new Date(day(22)) } })).toBe(1);
+    expect(await h.prisma.pltOutbox.count({ where: { aggregateId: first.json().id } })).toBe(1);
+
+    // Another customer on the same technician and bay is a real conflict, not a replay.
+    const other = await confirm(
+      h.app,
+      pinned(h.world, day(22), { customerId: h.world.customers[1], vehicleId: h.world.vehicles[1] }),
+    );
+    expect(other.statusCode).toBe(409);
+    expect(other.json()).toMatchObject({ code: 'sch.resource_unavailable' });
   });
 
   it('BR-SCH-10 a failed request releases its key, so the retry runs again (D-25)', async () => {
     const key = uuidv7();
-    const body = booking(h.world, day(19, '17:00')); // ends after closing
+    const body = pinned(h.world, day(19, '17:00')); // ends after closing
     const first = await confirm(h.app, body, key);
     expect(first.statusCode).toBe(422);
     const retry = await confirm(h.app, body, key);
@@ -449,7 +507,7 @@ describe('BR-SCH-06 all or nothing', () => {
     );
     try {
       const before = await h.prisma.schAppointment.count();
-      const res = await confirm(h.app, booking(h.world, day(20)));
+      const res = await confirm(h.app, pinned(h.world, day(20)));
       expect(res.statusCode).toBe(500);
       expect(res.json()).toMatchObject({ code: 'core.unexpected_error' });
       expect(await h.prisma.schAppointment.count()).toBe(before);

@@ -163,7 +163,7 @@ export const useAppointmentPreview = <TError = ErrorType<Problem>,
 }
 
 /**
- * Re-checks under a lock and books technician and bay together. Pass the `technicianId` and `serviceBayId` from the preview to keep them; if they were taken meanwhile the answer is `409 sch.resource_unavailable` with a new suggestion in `params`. Without them the server picks.
+ * Books the `technicianId` and `serviceBayId` from the preview (both required, D-41): re-checks under a lock and books them together, never another pair. If either was taken meanwhile the answer is `409 sch.resource_unavailable` with a same-start suggestion in `params`; preview again to show it.
  * @summary Confirm a booking
  */
 export const appointmentConfirm = async (appointmentConfirmBody: AppointmentConfirmBody,
@@ -217,7 +217,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type AppointmentConfirmMutationVariables = {data: AppointmentConfirmBody;headers: AppointmentConfirmHeaders}
 
     /**
- * Re-checks under a lock and books technician and bay together. Pass the `technicianId` and `serviceBayId` from the preview to keep them; if they were taken meanwhile the answer is `409 sch.resource_unavailable` with a new suggestion in `params`. Without them the server picks.
+ * Books the `technicianId` and `serviceBayId` from the preview (both required, D-41): re-checks under a lock and books them together, never another pair. If either was taken meanwhile the answer is `409 sch.resource_unavailable` with a same-start suggestion in `params`; preview again to show it.
  * @summary Confirm a booking
  */
 export const useAppointmentConfirm = <TError = ErrorType<Problem>,

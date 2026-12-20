@@ -14,4 +14,10 @@ export {
   type AppointmentCancelledV1,
   type AppointmentConfirmedV1,
 } from './domain/events.js';
-export { seedAppointments, type DemoAppointment } from './data/appointment.seed.js';
+export {
+  seedAppointments,
+  seedHistory,
+  type DemoAppointment,
+  type HistoryOptions,
+  type HistoryPair,
+} from './data/appointment.seed.js';

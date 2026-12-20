@@ -1,0 +1,19 @@
+ Container hub-k6-run-f6625cd53537 Creating 
+ Container hub-k6-run-f6625cd53537 Created 
+time="2026-12-20T10:23:45Z" level=warning msg="Insufficient VUs, reached 20 active VUs and cannot initialize more" executor=constant-arrival-rate scenario=book
+time="2026-12-20T10:23:48Z" level=warning msg="Insufficient VUs, reached 385 active VUs and cannot initialize more" executor=constant-arrival-rate scenario=browse
+
+== S3 stress offered 1000 req/s: 34339 requests in 122s (282.4/s), failed 0.000 %, dropped iterations 64403
+   confirmed 281, conflicts 0, replays 19, cancelled 21, invalid previews 1888, checks 100.00 %
+   endpoint               count     p50 ms   p95 ms   p99 ms   max ms
+   all (expected)          34339     1386.2   1716.2   1881.5   4707.2
+   cancel                     21     1362.0   1633.2   1638.3   1639.6
+   confirm                   281     4334.4   4618.0   4695.5   4707.2
+   dealerships               303      354.3    513.8    590.5    655.8
+   list                      281     1389.5   1641.9   1774.9   1830.4
+   preview                 32518     1391.1   1700.5   1832.0   1948.6
+   replay                     19      693.4    970.1    984.3    987.8
+   service-types             303      337.4    502.0    588.1    657.4
+   vehicles                  303      686.4    893.1   1027.2   1097.7
+   PASS http_req_failed rate<1
+RESULT {"run":"S3 stress offered 1000 req/s","durationS":122,"requests":34339,"rps":282.4,"failedRate":0,"dropped":64403,"confirmed":281,"conflicts":0,"replays":19,"cancelled":21,"invalidPreviews":1888,"checksRate":1,"endpoints":[{"name":"all (expected)","count":34339,"p50":1386.205394,"p95":1716.1784006,"p99":1881.4807792600016,"max":4707.194233},{"name":"cancel","count":21,"p50":1361.958027,"p95":1633.156141,"p99":1638.3413754,"max":1639.637684},{"name":"confirm","count":281,"p50":4334.373185,"p95":4618.03831,"p99":4695.4935724,"max":4707.194233},{"name":"dealerships","count":303,"p50":354.33028,"p95":513.8008344,"p99":590.4969488000003,"max":655.817297},{"name":"list","count":281,"p50":1389.501324,"p95":1641.937263,"p99":1774.8671393999998,"max":1830.411522},{"name":"preview","count":32518,"p50":1391.146041,"p95":1700.5063309999998,"p99":1831.95486701,"max":1948.594698},{"name":"replay","count":19,"p50":693.444383,"p95":970.0812152,"p99":984.26382704,"max":987.80948},{"name":"service-types","count":303,"p50":337.351151,"p95":501.9755192999999,"p99":588.1057596000004,"max":657.433705},{"name":"vehicles","count":303,"p50":686.405559,"p95":893.1225921,"p99":1027.2008651200003,"max":1097.676599}],"thresholds":[{"metric":"http_req_duration{name:cancel}","threshold":"max>=0","ok":true},{"metric":"http_req_duration{name:service-types}","threshold":"max>=0","ok":true},{"metric":"http_req_failed","threshold":"rate<1","ok":true},{"metric":"http_req_duration{name:list}","threshold":"max>=0","ok":true},{"metric":"http_req_duration{name:vehicles}","threshold":"max>=0","ok":true},{"metric":"http_req_duration{name:replay}","threshold":"max>=0","ok":true},{"metric":"http_req_duration{name:dealerships}","threshold":"max>=0","ok":true},{"metric":"http_req_duration{name:preview}","threshold":"max>=0","ok":true},{"metric":"http_req_duration{name:confirm}","threshold":"max>=0","ok":true}]}

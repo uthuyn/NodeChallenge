@@ -104,6 +104,14 @@ describe('checkBooking', () => {
     expect(codes(result)).toEqual(['sch.no_technician_free', 'sch.no_service_bay_free']);
   });
 
+  it('BR-SCH-16 a vehicle already booked elsewhere is refused even when a team is free, before resources', () => {
+    const result = checkBooking(
+      request(),
+      context({ booked: [booked('t-9', 'b-9', '2027-01-12T09:30:00Z', '2027-01-12T10:00:00Z', 'confirmed', 'v-1')] }),
+    );
+    expect(codes(result)).toEqual(['sch.vehicle_already_booked']);
+  });
+
   it('BR-SCH-09 a requested resource that was taken gives a suggestion for the same start', () => {
     const result = checkBooking(
       request({ technicianId: 't-1', serviceBayId: 'b-1' }),

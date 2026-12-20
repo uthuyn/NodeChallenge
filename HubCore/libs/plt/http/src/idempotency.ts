@@ -91,28 +91,25 @@ export class IdempotencyInterceptor implements NestInterceptor {
       .update(canonicalJson([request.method, request.routeOptions.url, request.body ?? null]))
       .digest('hex');
 
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const now = this.clock.now();
-      const claimed = await this.prisma.$executeRaw`
-        INSERT INTO plt_idempotency_key (key, request_hash, status, expires_at)
-        VALUES (${key}, ${hash}, 'in_progress', ${new Date(now.getTime() + CLAIM_TTL_MS)})
-        ON CONFLICT (key) DO UPDATE
-          SET request_hash = EXCLUDED.request_hash, status = 'in_progress', status_code = NULL,
-              response_body = NULL, location = NULL, created_at = now(), expires_at = EXCLUDED.expires_at
-          WHERE plt_idempotency_key.expires_at <= ${now}`;
-      if (claimed === 1) return { kind: 'run', key };
+    const now = this.clock.now();
+    const claimed = await this.prisma.$executeRaw`
+      INSERT INTO plt_idempotency_key (key, request_hash, status, expires_at)
+      VALUES (${key}, ${hash}, 'in_progress', ${new Date(now.getTime() + CLAIM_TTL_MS)})
+      ON CONFLICT (key) DO UPDATE
+        SET request_hash = EXCLUDED.request_hash, status = 'in_progress', status_code = NULL,
+            response_body = NULL, location = NULL, created_at = now(), expires_at = EXCLUDED.expires_at
+        WHERE plt_idempotency_key.expires_at <= ${now}`;
+    if (claimed === 1) return { kind: 'run', key };
 
-      const row = await this.prisma.pltIdempotencyKey.findUnique({ where: { key } });
-      if (!row) continue; // released between our insert and read: try to claim again
-      if (row.requestHash !== hash) throw new DomainError('core.idempotency_key_reused', { key });
-      if (row.status !== 'completed') {
-        throw new DomainError('core.idempotency_request_in_progress', { key, retryAfter: 1 });
-      }
-      void reply.header('idempotent-replayed', 'true');
-      if (row.location) void reply.header('location', row.location);
-      return { kind: 'replay', body: row.responseBody };
+    // The key is held. A missing row means the holder failed and released it just now: the client retries.
+    const row = await this.prisma.pltIdempotencyKey.findUnique({ where: { key } });
+    if (row && row.requestHash !== hash) throw new DomainError('core.idempotency_key_reused', { key });
+    if (row?.status !== 'completed') {
+      throw new DomainError('core.idempotency_request_in_progress', { key, retryAfter: 1 });
     }
-    throw new DomainError('core.idempotency_request_in_progress', { key, retryAfter: 1 });
+    void reply.header('idempotent-replayed', 'true');
+    if (row.location) void reply.header('location', row.location);
+    return { kind: 'replay', body: row.responseBody };
   }
 
   private async complete(context: ExecutionContext, key: string, body: unknown): Promise<void> {

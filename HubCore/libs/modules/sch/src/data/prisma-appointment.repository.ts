@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { type Prisma, PrismaService } from '@plt/db';
 import { type EventEnvelope, writeOutbox } from '@plt/events';
+import { formatReference, parseReference } from '@plt/ids';
 import {
   type Appointment,
   type AppointmentListQuery,
   AppointmentRepository,
   type AppointmentTransaction,
-  IdempotencyKeyTakenError,
+  type BookingMatch,
   type NewAppointment,
   SlotTakenError,
 } from '../domain/appointment.js';
@@ -16,11 +17,15 @@ import type { BookedSlot, Slot } from '../domain/availability.rules.js';
 type Row = Prisma.SchAppointmentGetPayload<Record<string, never>>;
 type Tx = Prisma.TransactionClient;
 
-const EXCLUSION_CONSTRAINTS = ['sch_appointment_technician_no_overlap', 'sch_appointment_service_bay_no_overlap'];
+const EXCLUSION_CONSTRAINTS = [
+  'sch_appointment_technician_no_overlap',
+  'sch_appointment_service_bay_no_overlap',
+  'sch_appointment_vehicle_no_overlap',
+];
 
 const toAppointment = (r: Row): Appointment => ({
   id: r.id,
-  reference: r.reference.toString(),
+  reference: formatReference(r.reference),
   dealershipId: r.dealershipId,
   customerId: r.customerId,
   vehicleId: r.vehicleId,
@@ -37,18 +42,33 @@ const toAppointment = (r: Row): Appointment => ({
   updatedAt: r.updatedAt,
 });
 
-/** Half-open overlap `[start, end)` (BR-SCH-08), confirmed only (BR-SCH-11). */
-const bookedIn = async (db: Tx | PrismaService, dealershipId: string, slot: Slot): Promise<BookedSlot[]> => {
-  const rows = await db.schAppointment.findMany({
-    where: { dealershipId, status: 'confirmed', startAt: { lt: slot.end }, endAt: { gt: slot.start } },
-    select: { technicianId: true, serviceBayId: true, startAt: true, endAt: true },
-    orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
-  });
+/**
+ * Confirmed appointments overlapping `[start, end)` (BR-SCH-08, 11): the dealership's, plus the vehicle's at any
+ * dealership (BR-SCH-16). Raw SQL because Prisma has no range operator: `&&` on `tstzrange` lets the GiST indexes
+ * read only the overlapping rows, whatever the history (D-45): `sch_appointment_dealership_period_idx` for the
+ * dealership half, `sch_appointment_vehicle_no_overlap` for the vehicle half. Every value is bound.
+ */
+const bookedIn = async (
+  db: Tx | PrismaService,
+  dealershipId: string,
+  vehicleId: string,
+  slot: Slot,
+): Promise<BookedSlot[]> => {
+  const rows = await db.$queryRaw<
+    Array<{ technician_id: string; service_bay_id: string; vehicle_id: string; start_at: Date; end_at: Date }>
+  >`
+    SELECT technician_id, service_bay_id, vehicle_id, start_at, end_at
+    FROM sch_appointment
+    WHERE status = 'confirmed'
+      AND tstzrange(start_at, end_at, '[)') && tstzrange(${slot.start}::timestamptz, ${slot.end}::timestamptz, '[)')
+      AND (dealership_id = ${dealershipId}::uuid OR vehicle_id = ${vehicleId}::uuid)
+    ORDER BY start_at, id`;
   return rows.map((r) => ({
-    technicianId: r.technicianId,
-    serviceBayId: r.serviceBayId,
-    start: r.startAt,
-    end: r.endAt,
+    technicianId: r.technician_id,
+    serviceBayId: r.service_bay_id,
+    vehicleId: r.vehicle_id,
+    start: r.start_at,
+    end: r.end_at,
     status: 'confirmed' as const,
   }));
 };
@@ -59,24 +79,18 @@ export function exclusionViolation(error: unknown): string | null {
   return EXCLUSION_CONSTRAINTS.find((c) => text.includes(c)) ?? null;
 }
 
-/** True if the error is the unique violation on sch_appointment.idempotency_key (Prisma P2002 / SQLSTATE 23505). */
-export function idempotencyKeyViolation(error: unknown): boolean {
-  const text = `${(error as { message?: unknown })?.message ?? ''} ${JSON.stringify((error as { meta?: unknown })?.meta ?? {})}`;
-  return text.includes('idempotency_key');
-}
-
 class PrismaAppointmentTransaction implements AppointmentTransaction {
   constructor(private readonly tx: Tx) {}
 
   async lockResources(ids: string[]): Promise<void> {
-    // Sorted, so two transactions wanting the same pair always lock in the same order (no deadlock).
+    // Sorted, so two transactions wanting the same ids always lock in the same order (no deadlock).
     for (const id of [...new Set(ids)].sort()) {
       await this.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`sch:${id}`}, 0))`;
     }
   }
 
-  booked(dealershipId: string, slot: Slot): Promise<BookedSlot[]> {
-    return bookedIn(this.tx, dealershipId, slot);
+  booked(dealershipId: string, vehicleId: string, slot: Slot): Promise<BookedSlot[]> {
+    return bookedIn(this.tx, dealershipId, vehicleId, slot);
   }
 
   async insert(a: NewAppointment, events: EventEnvelope[]): Promise<Appointment> {
@@ -84,7 +98,7 @@ class PrismaAppointmentTransaction implements AppointmentTransaction {
       const row = await this.tx.schAppointment.create({
         data: {
           id: a.id,
-          reference: BigInt(a.reference),
+          reference: parseReference(a.reference),
           dealershipId: a.dealershipId,
           customerId: a.customerId,
           vehicleId: a.vehicleId,
@@ -94,7 +108,6 @@ class PrismaAppointmentTransaction implements AppointmentTransaction {
           startAt: a.start,
           endAt: a.end,
           status: 'confirmed',
-          idempotencyKey: a.idempotencyKey ?? null,
         },
       });
       await writeOutbox(this.tx, events);
@@ -102,7 +115,6 @@ class PrismaAppointmentTransaction implements AppointmentTransaction {
     } catch (error) {
       const constraint = exclusionViolation(error);
       if (constraint) throw new SlotTakenError(constraint);
-      if (a.idempotencyKey && idempotencyKeyViolation(error)) throw new IdempotencyKeyTakenError(a.idempotencyKey);
       throw error;
     }
   }
@@ -136,8 +148,19 @@ export class PrismaAppointmentRepository extends AppointmentRepository {
     return row && toAppointment(row);
   }
 
-  async findByIdempotencyKey(key: string): Promise<Appointment | null> {
-    const row = await this.prisma.schAppointment.findUnique({ where: { idempotencyKey: key } });
+  async findConfirmed(m: BookingMatch): Promise<Appointment | null> {
+    const row = await this.prisma.schAppointment.findFirst({
+      where: {
+        status: 'confirmed',
+        dealershipId: m.dealershipId,
+        customerId: m.customerId,
+        vehicleId: m.vehicleId,
+        serviceTypeId: m.serviceTypeId,
+        technicianId: m.technicianId,
+        serviceBayId: m.serviceBayId,
+        startAt: m.start,
+      },
+    });
     return row && toAppointment(row);
   }
 
@@ -157,8 +180,8 @@ export class PrismaAppointmentRepository extends AppointmentRepository {
     return rows.map(toAppointment);
   }
 
-  booked(dealershipId: string, slot: Slot): Promise<BookedSlot[]> {
-    return bookedIn(this.prisma, dealershipId, slot);
+  booked(dealershipId: string, vehicleId: string, slot: Slot): Promise<BookedSlot[]> {
+    return bookedIn(this.prisma, dealershipId, vehicleId, slot);
   }
 
   inTransaction<T>(work: (tx: AppointmentTransaction) => Promise<T>): Promise<T> {

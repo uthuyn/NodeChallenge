@@ -1235,7 +1235,7 @@
     },
     "/v1/sch/appointments": {
       "post": {
-        "description": "Re-checks under a lock and books technician and bay together. Pass the `technicianId` and `serviceBayId` from the preview to keep them; if they were taken meanwhile the answer is `409 sch.resource_unavailable` with a new suggestion in `params`. Without them the server picks.",
+        "description": "Books the `technicianId` and `serviceBayId` from the preview (both required, D-41): re-checks under a lock and books them together, never another pair. If either was taken meanwhile the answer is `409 sch.resource_unavailable` with a same-start suggestion in `params`; preview again to show it.",
         "operationId": "Appointment_confirm",
         "parameters": [
           {
@@ -1297,7 +1297,9 @@
                   "customerId",
                   "vehicleId",
                   "serviceTypeId",
-                  "start"
+                  "start",
+                  "technicianId",
+                  "serviceBayId"
                 ],
                 "additionalProperties": false
               }
@@ -1381,41 +1383,25 @@
             }
           },
           "409": {
-            "description": "`sch.no_qualified_technician`, `sch.no_technician_free`, `sch.no_service_bay_free`, `sch.resource_unavailable`, `core.idempotency_key_reused`, `core.idempotency_request_in_progress`",
+            "description": "`sch.resource_unavailable`, `sch.vehicle_already_booked`, `core.idempotency_key_reused`, `core.idempotency_request_in_progress`",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 },
                 "examples": {
-                  "sch.no_qualified_technician": {
-                    "value": {
-                      "code": "sch.no_qualified_technician",
-                      "message": "No technician at this dealership can do this service.",
-                      "params": {},
-                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
-                    }
-                  },
-                  "sch.no_technician_free": {
-                    "value": {
-                      "code": "sch.no_technician_free",
-                      "message": "No qualified technician is free at this time.",
-                      "params": {},
-                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
-                    }
-                  },
-                  "sch.no_service_bay_free": {
-                    "value": {
-                      "code": "sch.no_service_bay_free",
-                      "message": "No service bay is free at this time.",
-                      "params": {},
-                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
-                    }
-                  },
                   "sch.resource_unavailable": {
                     "value": {
                       "code": "sch.resource_unavailable",
                       "message": "The technician or service bay was booked by someone else.",
+                      "params": {},
+                      "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
+                    }
+                  },
+                  "sch.vehicle_already_booked": {
+                    "value": {
+                      "code": "sch.vehicle_already_booked",
+                      "message": "This vehicle already has an appointment at this time.",
                       "params": {},
                       "traceId": "01a28c5c-5c2b-7168-a9b6-0f44c58f91fa"
                     }
@@ -2597,9 +2583,9 @@
           },
           "reference": {
             "type": "string",
-            "pattern": "^\\d{1,19}$",
-            "description": "Booking reference for people (quote it on the phone or by e-mail): a Snowflake id, 64 bits, as a decimal string because JSON numbers lose precision above 2^53 (D-36). Sorted by creation time.",
-            "example": "1220455728783953920"
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{1,4}(-[0-9A-HJKMNP-TV-Z]{1,4}){0,3}$",
+            "description": "Booking reference for people (quote it on the phone or by e-mail): a Snowflake id (D-36) written in Crockford Base32, in groups of four (D-46). 12 characters until 2034, then 13. Sorted by creation time.",
+            "example": "3S4H-C2G0-016J"
           },
           "status": {
             "type": "string",

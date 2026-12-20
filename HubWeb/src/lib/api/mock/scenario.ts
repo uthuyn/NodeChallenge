@@ -128,8 +128,16 @@ const TEAM: Record<string, { technician: { id: string; name: string }; bays: Arr
   },
 };
 
-/** A Snowflake-shaped reference like the API's (D-36): ms since 2026-01-01 UTC, worker 0, sequence n. */
-const snowflake = (n: number) => ((BigInt(Date.now() - Date.UTC(2026, 0, 1)) << 22n) | BigInt(n % 4096)).toString();
+/** A reference like the API's: a Snowflake (D-36, ms since 2026-01-01 UTC, worker 0) in Base32 (D-46). */
+const snowflake = () => {
+  let id = (BigInt(Date.now() - Date.UTC(2026, 0, 1)) << 22n) | BigInt(Math.floor(Math.random() * 4096));
+  let text = '';
+  do {
+    text = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[Number(id % 32n)]! + text;
+    id /= 32n;
+  } while (id > 0n);
+  return text.match(/.{1,4}/g)!.join('-');
+};
 
 const problem = (status: number, code: string, message: string, params: Record<string, unknown> = {}) =>
   HttpResponse.json<Problem>(
@@ -207,7 +215,9 @@ export function createScenario(): Scenario {
       const replay = answered.get(key);
       if (replay) return HttpResponse.json(replay, { status: 201, headers: { 'idempotent-replayed': 'true' } });
       const result = decide(body);
-      if ('code' in result) return problem(409, result.code, result.message);
+      // Confirm books only the previewed pair (D-41): with nobody free it is a conflict without a suggestion.
+      if ('code' in result)
+        return problem(409, 'sch.resource_unavailable', 'The technician or service bay was booked by someone else.');
       if (body.technicianId !== result.technician.id || body.serviceBayId !== result.serviceBay.id) {
         return problem(409, 'sch.resource_unavailable', 'The technician or service bay was booked by someone else.', {
           suggestion: {
@@ -224,7 +234,7 @@ export function createScenario(): Scenario {
       const now = new Date().toISOString();
       const appointment: Appointment = {
         id: `019b0000-0000-7000-8000-${String(answered.size + 1).padStart(12, '0')}`,
-        reference: snowflake(answered.size + 1),
+        reference: snowflake(),
         status: 'confirmed',
         start: result.start,
         end: result.end,

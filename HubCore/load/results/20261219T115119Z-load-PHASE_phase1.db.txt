@@ -1,9 +1,0 @@
--- overlaps (technician, bay), appointments, cancelled
-0,0,1464,146
--- slowest statements (total ms, calls, mean ms)
-1618,32960,0.05,SELECT "public"."wks_technician"."id", "public"."wks_technician"."dealership_id", "public"."wks_technician"."n
-753,34761,0.02,SELECT "public"."cus_customer"."id", "public"."cus_customer"."name", "public"."cus_customer"."email", "public"
-684,32960,0.02,SELECT "public"."wks_service_bay"."id", "public"."wks_service_bay"."dealership_id", "public"."wks_service_bay"
-663,32960,0.02,SELECT "public"."cus_vehicle"."id", "public"."cus_vehicle"."customer_id", "public"."cus_vehicle"."vin", "publi
-517,1461,0.35,INSERT INTO "public"."sch_appointment" ("id","dealership_id","customer_id","vehicle_id","service_type_id","tec
-490,34421,0.01,SELECT "public"."sch_appointment"."id", "public"."sch_appointment"."technician_id", "public"."sch_appointment"

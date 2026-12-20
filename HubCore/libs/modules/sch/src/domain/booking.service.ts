@@ -1,23 +1,30 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '@plt/config';
-import { DomainError, InvalidInputError, NotFoundError } from '@plt/errors';
+import { InvalidInputError, NotFoundError } from '@plt/errors';
 import { decodeCursor, encodeCursor, type Page } from '@plt/paging';
 import { ReferenceGenerator } from '@plt/ids';
 import { Clock } from '@plt/time';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { type Appointment, AppointmentRepository, IdempotencyKeyTakenError, SlotTakenError } from './appointment.js';
+import { type Appointment, AppointmentRepository, SlotTakenError } from './appointment.js';
 import { cancelProblem } from './appointment.state.js';
 import { type Assignment, type BookedSlot, type Slot, slotFor, type StartTimeOptions } from './availability.rules.js';
-import { type BookingContext, type BookingRequest, checkBooking } from './booking-check.js';
+import {
+  type BookingContext,
+  type BookingRequest,
+  checkAvailability,
+  checkBooking,
+  checkRequest,
+  type ConfirmRequest,
+} from './booking-check.js';
 import { BookingOutcomes } from './booking-outcomes.js';
 import { type BookingProblem, toError } from './errors.js';
 import { appointmentCancelled, appointmentConfirmed } from './events.js';
 import { CustomerDirectory, DealershipDirectory, ServiceCatalog, WorkshopDirectory } from './ports/directories.js';
 
-/** Confirm attempts when the automatic pick moves to other resources under contention (each a fresh transaction). */
-const MAX_CONFIRM_ATTEMPTS = 3;
 const DAY = 24 * 60 * 60_000;
+/** Refusals that may be this booking's own earlier appointment in the way (a retry, D-42). */
+const TAKEN = new Set(['sch.resource_unavailable', 'sch.vehicle_already_booked']);
 
 export interface Named {
   id: string;
@@ -78,7 +85,7 @@ export class BookingService {
 
   /** Dry run (BR-SCH-01…05, 07, 12, 13): never writes. Unknown ids → 404; other problems → `valid: false`. */
   async preview(request: BookingRequest): Promise<PreviewResult> {
-    const context = await this.load(request, (d, s) => this.appointments.booked(d, s));
+    const context = await this.load(request, (d, s) => this.appointments.booked(d, request.vehicleId, s));
     const check = checkBooking(request, context);
     if (!check.valid) {
       const notFound = check.problems.find((p) => p.code === 'core.not_found');
@@ -96,15 +103,17 @@ export class BookingService {
   }
 
   /**
-   * Books the appointment (BR-SCH-06, 09). Checks once outside the transaction (cheap rejections), then inside one
-   * transaction: lock the chosen technician and bay (sorted advisory locks) → re-read their bookings → re-check →
-   * insert appointment + event. If the automatic pick has moved to other resources by then, it retries in a fresh
-   * transaction so locks are always taken in sorted order.
+   * Books the previewed technician and bay (BR-SCH-06, 09, 16; D-41). Checks references and time first, then in one
+   * transaction: lock technician, bay and vehicle (sorted advisory locks) → read their bookings → check availability
+   * → insert appointment + event; each rule runs once (D-44). A taken pair is refused with a same-start suggestion and is
+   * never swapped; a booked vehicle is refused without one. If this very booking is in the way (a retry, D-42), it
+   * is returned instead.
    */
-  async confirm(request: BookingRequest, idempotencyKey?: string): Promise<AppointmentView> {
+  async confirm(request: ConfirmRequest): Promise<AppointmentView> {
     try {
-      const appointment = await this.book(request, idempotencyKey);
-      this.outcomes.confirmed(request.dealershipId, appointment.id);
+      const { appointment, replayed } = await this.book(request);
+      if (replayed) this.outcomes.replayed(request.dealershipId, appointment.id);
+      else this.outcomes.confirmed(request.dealershipId, appointment.id);
       return appointment;
     } catch (error) {
       this.outcomes.refused(request.dealershipId, error);
@@ -112,30 +121,37 @@ export class BookingService {
     }
   }
 
-  private async book(request: BookingRequest, idempotencyKey?: string): Promise<AppointmentView> {
-    // A retry whose stored response was lost (the process died after the commit, D-35): the appointment remembers
-    // its key, so the retry gets that appointment back instead of a second booking.
-    if (idempotencyKey) {
-      const earlier = await this.appointments.findByIdempotencyKey(idempotencyKey);
-      if (earlier) return this.replay(earlier, request, idempotencyKey);
-    }
-    const context = await this.load(request, (d, s) => this.appointments.booked(d, s));
-    let check = checkBooking(request, context);
+  private async book(request: ConfirmRequest): Promise<{ appointment: AppointmentView; replayed: boolean }> {
+    // No bookings read here: availability is decided once, on the read under the lock (D-44).
+    const context = await this.load(request, async () => []);
+    const check = checkRequest(request, context);
+    const outcome = check.valid
+      ? await this.tryInsert(request, context, check.slot)
+      : { kind: 'rejected' as const, problems: check.problems };
+    if (outcome.kind === 'created')
+      return { appointment: (await this.describe([outcome.appointment]))[0]!, replayed: false };
 
-    for (let attempt = 1; ; attempt++) {
-      if (!check.valid) throw toError(notFoundFirst(check.problems));
-      const chosen: Assignment = check.assignment;
-      const outcome = await this.tryInsert(request, context, chosen, idempotencyKey);
-      if (outcome.kind === 'created') return (await this.describe([outcome.appointment]))[0]!;
-      if (outcome.kind === 'rejected') throw toError(notFoundFirst(outcome.problems));
-      check = outcome.next;
-      // Nothing free any more: say why (e.g. no_technician_free for an automatic pick, BR-SCH-04/05).
-      if (!check.valid) throw toError(notFoundFirst(check.problems));
-      // Still something free, but every attempt lost the race to another booking: a conflict the client may retry.
-      if (attempt >= MAX_CONFIRM_ATTEMPTS) {
-        throw new DomainError('sch.resource_unavailable', await this.suggestionParams(request, context));
-      }
-    }
+    const problem = notFoundFirst(outcome.problems);
+    const own = TAKEN.has(problem.code) ? await this.ownBooking(request) : null;
+    if (own) return { appointment: (await this.describe([own]))[0]!, replayed: true };
+    throw toError(problem);
+  }
+
+  /**
+   * BR-SCH-10, D-42: the pair or the vehicle is taken, but maybe by this very booking: a retry whose stored response was lost (the
+   * process died after the commit), racing retries, or the same booking sent again with a new key. A confirmed
+   * appointment with exactly the requested values is that booking; the exclusion constraints allow only one.
+   */
+  private ownBooking(request: ConfirmRequest): Promise<Appointment | null> {
+    return this.appointments.findConfirmed({
+      dealershipId: request.dealershipId,
+      customerId: request.customerId,
+      vehicleId: request.vehicleId,
+      serviceTypeId: request.serviceTypeId,
+      technicianId: request.technicianId,
+      serviceBayId: request.serviceBayId,
+      start: request.start,
+    });
   }
 
   async get(id: string): Promise<AppointmentView> {
@@ -190,40 +206,19 @@ export class BookingService {
     return (await this.describe([cancelled]))[0]!;
   }
 
-  /** The appointment an earlier confirm with this key created; the same key for another booking is refused. */
-  private async replay(earlier: Appointment, request: BookingRequest, key: string): Promise<AppointmentView> {
-    const same =
-      earlier.dealershipId === request.dealershipId &&
-      earlier.customerId === request.customerId &&
-      earlier.vehicleId === request.vehicleId &&
-      earlier.serviceTypeId === request.serviceTypeId &&
-      earlier.start.getTime() === request.start.getTime() &&
-      (request.technicianId === undefined || earlier.technicianId === request.technicianId) &&
-      (request.serviceBayId === undefined || earlier.serviceBayId === request.serviceBayId);
-    if (!same) throw new DomainError('core.idempotency_key_reused', { key });
-    return (await this.describe([earlier]))[0]!;
-  }
-
+  /** Lock → read bookings → check availability only (references and time passed already, D-44) → insert. */
   private async tryInsert(
-    request: BookingRequest,
+    request: ConfirmRequest,
     context: BookingContext,
-    chosen: Assignment,
-    idempotencyKey?: string,
-  ): Promise<
-    | { kind: 'created'; appointment: Appointment }
-    | { kind: 'rejected'; problems: BookingProblem[] }
-    | { kind: 'moved'; next: ReturnType<typeof checkBooking> }
-  > {
+    slot: Slot,
+  ): Promise<{ kind: 'created'; appointment: Appointment } | { kind: 'rejected'; problems: BookingProblem[] }> {
     try {
       return await this.appointments.inTransaction(async (tx) => {
-        await tx.lockResources([chosen.technicianId, chosen.serviceBayId]);
-        const booked = await tx.booked(request.dealershipId, chosen);
-        const recheck = checkBooking(request, { ...context, booked });
-        if (!recheck.valid) return { kind: 'rejected' as const, problems: recheck.problems };
-        const same =
-          recheck.assignment.technicianId === chosen.technicianId &&
-          recheck.assignment.serviceBayId === chosen.serviceBayId;
-        if (!same) return { kind: 'moved' as const, next: recheck };
+        await tx.lockResources([request.technicianId, request.serviceBayId, request.vehicleId]);
+        const booked = await tx.booked(request.dealershipId, request.vehicleId, slot);
+        const available = checkAvailability(request, context, slot, booked);
+        if (!available.valid) return { kind: 'rejected' as const, problems: available.problems };
+        const chosen: Assignment = available.assignment; // the requested pair (D-41)
 
         const appointment = {
           id: uuidv7(),
@@ -237,28 +232,31 @@ export class BookingService {
           start: chosen.start,
           end: chosen.end,
         };
-        const created = await tx.insert({ ...appointment, idempotencyKey }, [
-          appointmentConfirmed(appointment, this.clock.now()),
-        ]);
+        const created = await tx.insert(appointment, [appointmentConfirmed(appointment, this.clock.now())]);
         return { kind: 'created' as const, appointment: created };
       });
     } catch (error) {
-      // Two retries of one lost response raced (D-35): the other one booked; answer with its appointment.
-      if (error instanceof IdempotencyKeyTakenError) {
-        const winner = await this.appointments.findByIdempotencyKey(error.key);
-        if (winner) return { kind: 'created', appointment: winner };
-      }
-      // The exclusion constraint caught what the lock should have prevented: treat it like a lost race.
+      // The exclusion constraint caught what the lock should have prevented: answer like a lost race (BR-SCH-09).
       if (!(error instanceof SlotTakenError)) throw error;
-      const fresh = await this.appointments.booked(request.dealershipId, chosen);
-      return { kind: 'moved', next: checkBooking(request, { ...context, booked: fresh }) };
+      const fresh = checkAvailability(
+        request,
+        context,
+        slot,
+        await this.appointments.booked(request.dealershipId, request.vehicleId, slot),
+      );
+      if (!fresh.valid) return { kind: 'rejected', problems: fresh.problems };
+      // The overlapping booking is gone again (cancelled meanwhile): still a lost race; the client previews again.
+      return {
+        kind: 'rejected',
+        problems: [{ code: 'sch.resource_unavailable', params: await this.suggestionParams(request, context) }],
+      };
     }
   }
 
   /** `sch.resource_unavailable` params with a same-start suggestion when one exists (BR-SCH-09). */
   private async suggestionParams(request: BookingRequest, context: BookingContext): Promise<Record<string, unknown>> {
     const slot = slotFor(request.start, context.serviceType!.durationMinutes);
-    const booked = await this.appointments.booked(request.dealershipId, slot);
+    const booked = await this.appointments.booked(request.dealershipId, request.vehicleId, slot);
     const auto = checkBooking({ ...request, technicianId: undefined, serviceBayId: undefined }, { ...context, booked });
     if (!auto.valid) return {};
     const { technicianId, serviceBayId, start, end } = auto.assignment;

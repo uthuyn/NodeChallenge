@@ -1,9 +1,0 @@
--- overlaps (technician, bay), appointments, cancelled
-0,0,176,164
--- slowest statements (total ms, calls, mean ms)
-460716,37026,12.44,SELECT pg_advisory_xact_lock(hashtextextended($1, $2))
-3398,71761,0.05,SELECT "public"."sch_appointment"."id", "public"."sch_appointment"."technician_id", "public"."sch_appointment"
-2563,53248,0.05,INSERT INTO plt_idempotency_key (key, request_hash, status, expires_at) VALUES ($1, $2, $5, $3) ON CONFLICT (k
-2268,53248,0.04,SELECT "public"."wks_technician"."id", "public"."wks_technician"."dealership_id", "public"."wks_technician"."n
-1685,53085,0.03,DELETE FROM "public"."plt_idempotency_key" WHERE ("public"."plt_idempotency_key"."key" = $1 AND "public"."plt_
-982,53248,0.02,SELECT "public"."sch_appointment"."id", "public"."sch_appointment"."dealership_id", "public"."sch_appointment"

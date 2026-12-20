@@ -15,8 +15,8 @@ export interface Appointment {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /**
-     * Booking reference for people (quote it on the phone or by e-mail): a Snowflake id, 64 bits, as a decimal string because JSON numbers lose precision above 2^53 (D-36). Sorted by creation time.
-     * @pattern ^\d{1,19}$
+     * Booking reference for people (quote it on the phone or by e-mail): a Snowflake id (D-36) written in Crockford Base32, in groups of four (D-46). 12 characters until 2034, then 13. Sorted by creation time.
+     * @pattern ^[0-9A-HJKMNP-TV-Z]{1,4}(-[0-9A-HJKMNP-TV-Z]{1,4}){0,3}$
      */
   reference: string;
   status: AppointmentStatus;

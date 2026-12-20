@@ -4,7 +4,7 @@
  */
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { booking, confirm, type Harness, startHarness } from './world.js';
+import { confirm, type Harness, pinned, startHarness } from './world.js';
 
 /** Requests fired at the same moment in each race: five times the database pool (DB_POOL_MAX 10), so most wait. */
 const RACERS = 50;
@@ -16,42 +16,82 @@ beforeAll(async () => {
 afterAll(async () => h?.close());
 
 describe('concurrent confirms', () => {
-  it('BR-SCH-04 BR-SCH-05 BR-SCH-09 fifty confirms of one technician and bay: exactly one wins', async () => {
+  it('BR-SCH-04 BR-SCH-05 BR-SCH-09 BR-SCH-10 fifty confirms of one technician and bay by two customers: one booking', async () => {
     const start = '2027-01-05T09:00:00Z';
-    const ids = { technicianId: h.world.technicians[0], serviceBayId: h.world.bays[0] };
+    // Even racers are customer 1, odd ones customer 2, each with a new key: two different bookings, 25 copies each.
+    const customer = (i: number) => ({ customerId: h.world.customers[i % 2], vehicleId: h.world.vehicles[i % 2] });
     const results = await Promise.all(
-      Array.from({ length: RACERS }, () => confirm(h.app, booking(h.world, start, ids))),
+      Array.from({ length: RACERS }, (_, i) => confirm(h.app, pinned(h.world, start, customer(i)))),
     );
-    const codes = results.map((r) => r.statusCode).sort();
-    expect(codes).toEqual([201, ...Array<number>(RACERS - 1).fill(409)]);
-    for (const loser of results.filter((r) => r.statusCode === 409)) {
+    expect(await h.prisma.schAppointment.count({ where: { startAt: new Date(start) } })).toBe(1);
+    const won = results.filter((r) => r.statusCode === 201).map((r) => r.json());
+    const lost = results.filter((r) => r.statusCode !== 201);
+    // The winner's copies all get the one booking back (D-42); the other customer's are conflicts.
+    expect(won).toHaveLength(RACERS / 2);
+    expect(new Set(won.map((a) => a.id)).size).toBe(1);
+    expect(lost).toHaveLength(RACERS / 2);
+    for (const loser of lost) {
+      expect(loser.statusCode).toBe(409);
       expect(loser.json()).toMatchObject({
         code: 'sch.resource_unavailable',
         params: { suggestion: { technicianId: h.world.technicians[1], serviceBayId: h.world.bays[1] } },
       });
     }
-    expect(await h.prisma.schAppointment.count({ where: { startAt: new Date(start) } })).toBe(1);
   });
 
-  it('BR-SCH-06 BR-SCH-07 fifty automatic confirms for two technicians and two bays: two win, never sharing one', async () => {
+  it('BR-SCH-06 fifty confirms over three overlapping technician/bay pairs: at most two win, never sharing one', async () => {
     const start = '2027-01-06T09:00:00Z';
-    const results = await Promise.all(Array.from({ length: RACERS }, () => confirm(h.app, booking(h.world, start))));
+    // A third of the racers each confirm pair 1, pair 2, or a mixed pair that overlaps both (technician 1, bay 2),
+    // each pair for its own customer and car, so only technicians and bays compete.
+    const pairs = [0, 1, 2].map((n) => ({
+      technicianId: h.world.technicians[n === 1 ? 1 : 0],
+      serviceBayId: h.world.bays[n === 0 ? 0 : 1],
+      customerId: h.world.customers[n as 0 | 1 | 2],
+      vehicleId: h.world.vehicles[n as 0 | 1 | 2],
+    }));
+    const results = await Promise.all(
+      Array.from({ length: RACERS }, (_, i) => confirm(h.app, pinned(h.world, start, pairs[i % pairs.length]))),
+    );
+    // Copies of a winning request get its booking back (D-42), so count bookings, not 201s.
     const won = results.filter((r) => r.statusCode === 201).map((r) => r.json());
-    expect(won).toHaveLength(2);
-    expect(new Set(won.map((a) => a.technician.id)).size).toBe(2);
-    expect(new Set(won.map((a) => a.serviceBay.id)).size).toBe(2);
+    const bookings = [...new Map(won.map((a) => [a.id, a])).values()];
+    expect(bookings.length).toBeGreaterThanOrEqual(1);
+    expect(bookings.length).toBeLessThanOrEqual(2);
+    // Never sharing: as many distinct technicians and bays as bookings (the mixed pair wins only alone).
+    expect(new Set(bookings.map((a) => a.technician.id)).size).toBe(bookings.length);
+    expect(new Set(bookings.map((a) => a.serviceBay.id)).size).toBe(bookings.length);
+    expect(await h.prisma.schAppointment.count({ where: { startAt: new Date(start) } })).toBe(bookings.length);
     for (const lost of results.filter((r) => r.statusCode !== 201)) {
       expect(lost.statusCode).toBe(409);
-      expect(['sch.no_technician_free', 'sch.no_service_bay_free', 'sch.resource_unavailable']).toContain(
-        lost.json().code,
-      );
+      expect(lost.json()).toMatchObject({ code: 'sch.resource_unavailable' });
     }
-    expect(await h.prisma.pltOutbox.count({ where: { aggregateId: { in: won.map((a) => a.id) } } })).toBe(2);
+    expect(await h.prisma.pltOutbox.count({ where: { aggregateId: { in: bookings.map((a) => a.id) } } })).toBe(
+      bookings.length,
+    );
+  });
+
+  it('BR-SCH-16 fifty confirms of one car on two different technician/bay pairs: one booking', async () => {
+    const start = '2027-01-08T09:00:00Z';
+    const pairs = [0, 1].map((n) => ({ technicianId: h.world.technicians[n], serviceBayId: h.world.bays[n] }));
+    const results = await Promise.all(
+      Array.from({ length: RACERS }, (_, i) => confirm(h.app, pinned(h.world, start, pairs[i % 2]))),
+    );
+    expect(
+      await h.prisma.schAppointment.count({ where: { vehicleId: h.world.vehicles[0], startAt: new Date(start) } }),
+    ).toBe(1);
+    // The winning pair's copies get the booking back (D-42); the other pair is refused for the car.
+    const won = results.filter((r) => r.statusCode === 201).map((r) => r.json());
+    expect(won).toHaveLength(RACERS / 2);
+    expect(new Set(won.map((a) => a.id)).size).toBe(1);
+    for (const lost of results.filter((r) => r.statusCode !== 201)) {
+      expect(lost.statusCode).toBe(409);
+      expect(lost.json()).toMatchObject({ code: 'sch.vehicle_already_booked' });
+    }
   });
 
   it('BR-SCH-10 one idempotency key sent fifty times at once books once', async () => {
     const key = uuidv7();
-    const body = booking(h.world, '2027-01-07T09:00:00Z');
+    const body = pinned(h.world, '2027-01-07T09:00:00Z');
     const results = await Promise.all(Array.from({ length: RACERS }, () => confirm(h.app, body, key)));
     const created = results.filter((r) => r.statusCode === 201);
     expect(created.length).toBeGreaterThanOrEqual(1);

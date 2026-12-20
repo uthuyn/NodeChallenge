@@ -1,2 +1,0 @@
-time,api_cpu,api_mem,pg_cpu,pg_mem,rss_mb,heap_mb,eventloop_p99_ms,outbox_pending,outbox_lag_s,db_connections
-11:33:57,100.14%,132.1MiB,13.06%,51.14MiB,187,48,17.4,1,0.096856,9

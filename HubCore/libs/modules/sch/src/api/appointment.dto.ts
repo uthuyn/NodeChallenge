@@ -2,12 +2,15 @@ import { catalogEntry, renderMessage } from '@plt/errors';
 import { pageOf, pageQueryShape } from '@plt/paging';
 import { z } from 'zod';
 import type { AppointmentView, PreviewResult } from '../domain/booking.service.js';
-import type { BookingRequest } from '../domain/booking-check.js';
+import type { BookingRequest, ConfirmRequest } from '../domain/booking-check.js';
 
 /** ISO 8601 instant with an offset (`Z` or `±hh:mm`), turned into a Date. */
 const instant = z.iso.datetime({ offset: true }).transform((v) => new Date(v));
 
-/** Preview and confirm take the same body (docs/modules/sch, HTTP API). `end` is computed (BR-SCH-01). */
+/**
+ * Preview body (docs/modules/sch, HTTP API). `end` is computed (BR-SCH-01). Without `technicianId` / `serviceBayId`
+ * the preview picks them (BR-SCH-07); with them it checks that pair.
+ */
 export const BookingBody = z.strictObject({
   dealershipId: z.uuid(),
   customerId: z.uuid(),
@@ -25,6 +28,16 @@ export const toBookingRequest = (b: BookingBody): BookingRequest => ({
   vehicleId: b.vehicleId,
   serviceTypeId: b.serviceTypeId,
   start: b.start,
+  technicianId: b.technicianId,
+  serviceBayId: b.serviceBayId,
+});
+
+/** Confirm body: the preview body with the previewed technician and bay required (D-41). */
+export const ConfirmBody = BookingBody.extend({ technicianId: z.uuid(), serviceBayId: z.uuid() });
+export type ConfirmBody = z.output<typeof ConfirmBody>;
+
+export const toConfirmRequest = (b: ConfirmBody): ConfirmRequest => ({
+  ...toBookingRequest(b),
   technicianId: b.technicianId,
   serviceBayId: b.serviceBayId,
 });
@@ -51,12 +64,12 @@ export const AppointmentResponse = z
     id: z.uuid(),
     reference: z
       .string()
-      .regex(/^\d{1,19}$/)
+      .regex(/^[0-9A-HJKMNP-TV-Z]{1,4}(-[0-9A-HJKMNP-TV-Z]{1,4}){0,3}$/)
       .meta({
         description:
-          'Booking reference for people (quote it on the phone or by e-mail): a Snowflake id, 64 bits, as a decimal ' +
-          'string because JSON numbers lose precision above 2^53 (D-36). Sorted by creation time.',
-        example: '1220455728783953920',
+          'Booking reference for people (quote it on the phone or by e-mail): a Snowflake id (D-36) written in ' +
+          'Crockford Base32, in groups of four (D-46). 12 characters until 2034, then 13. Sorted by creation time.',
+        example: '3S4H-C2G0-016J',
       }),
     status: z.enum(['confirmed', 'cancelled']),
     start: isoInstant,

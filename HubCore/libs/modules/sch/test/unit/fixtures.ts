@@ -1,5 +1,5 @@
 import type { BookedSlot } from '../../src/domain/availability.rules.js';
-import type { BookingContext, BookingRequest } from '../../src/domain/booking-check.js';
+import type { BookingContext, BookingRequest, ConfirmRequest } from '../../src/domain/booking-check.js';
 import type {
   DealershipInfo,
   ServiceBayInfo,
@@ -64,7 +64,8 @@ export const booked = (
   start: string,
   end: string,
   status: BookedSlot['status'] = 'confirmed',
-): BookedSlot => ({ technicianId, serviceBayId, start: t(start), end: t(end), status });
+  vehicleId = 'v-other',
+): BookedSlot => ({ technicianId, serviceBayId, vehicleId, start: t(start), end: t(end), status });
 
 /** Tuesday 12 January 2027, 09:00 in London (GMT, so also 09:00 UTC). */
 export const request = (o: Partial<BookingRequest> = {}): BookingRequest => ({
@@ -73,6 +74,14 @@ export const request = (o: Partial<BookingRequest> = {}): BookingRequest => ({
   vehicleId: 'v-1',
   serviceTypeId: 'st-full',
   start: t('2027-01-12T09:00:00Z'),
+  ...o,
+});
+
+/** A confirm of the pair a preview of `request()` proposes (t-1, b-1), D-41. */
+export const confirmRequest = (o: Partial<ConfirmRequest> = {}): ConfirmRequest => ({
+  ...request(),
+  technicianId: 't-1',
+  serviceBayId: 'b-1',
   ...o,
 });
 

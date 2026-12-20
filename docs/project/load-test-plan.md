@@ -45,6 +45,30 @@ confirm is a `409`, which measures nothing useful.
   grid, so normal load hits mostly free slots, like real traffic.
 - **Hot spot**: the contention scenario (§4, S4) instead points many users at one dealership and a handful of slots.
 
+- **History**: `LOAD_APPOINTMENTS` past appointments (default **1,000,000** with load dealerships) so every run starts
+  with the tables of a system that has been in use: technician *i* books with bay *i* of its dealership, doing a
+  service it is qualified for; slots are back-to-back, counted back from the start of today, 06:00–20:00 UTC; customers'
+  vehicles take turns, so nothing overlaps; every tenth row is cancelled. Inserted with SQL in batches of 100,000 (the
+  exclusion constraints still check every row). The future stays free, so booking traffic is not blocked by history.
+
+**Sizes actually used** (`LOAD_DEALERSHIPS=500`, plus the 3 demo dealerships):
+
+| Table | Rows | Note |
+|---|---|---|
+| Dealerships | 503 | |
+| Technicians | 2,519 | about 5 per dealership |
+| Service bays | 1,753 | about 3.5 per dealership |
+| Customers | 5,020 | |
+| Vehicles | 7,592 | about 1.5 per customer |
+| Appointments, recorded runs | 3 at the start | the runs booked the rest: up to 3,106 in a load phase, 4,373 in the soak, 6,732 at the end of the stress series (no reseed between its rates); these runs predate the history seed |
+| Appointments, next runs | **1,000,003 at the start** | 1,000,000 history (about 2,000 per dealership, 64 days back, 10 % cancelled) + the 3 demo bookings; checked on a throwaway database: no overlaps, no future rows besides the demo, seed time 233 s |
+
+The recorded runs tested throughput and correctness, not table size: a few thousand appointments over 503 dealerships
+left each dealership only a handful of past bookings; the history seed closes that gap for the next runs. Query plans at scale were checked separately on **1.08 million
+appointments** (500 dealerships, 6 technicians and 6 bays each, 60,000 customers and vehicles, 60 days, 10 %
+cancelled, plus 1 million outbox rows and 200,000 idempotency keys), loaded with SQL into a throwaway PostgreSQL 18;
+that measurement led to D-45 ([results](load-test-results.md)).
+
 ## 4. Scenarios
 All rates are **offered requests per second**: every HTTP call k6 tries to start, not only previews. The traffic mix
 is fixed (one booking journey per 20 preview journeys; a booking journey averages 6.1 requests), so offered requests/s
@@ -103,7 +127,8 @@ Redis), to show the effect of the Redis cache and the external broker.
   HubCore/load/run.sh smoke                  # one scenario; NAME=VALUE pairs go to k6, e.g. PHASE=phase2
   HubCore/load/suite.sh                      # the rest, about 1 h 45 min
   ```
-  The `migrate` service runs the load seed (`LOAD_DEALERSHIPS`, default 500) on every start; `pnpm load:seed` does the
+  The `migrate` service runs the load seed (`LOAD_DEALERSHIPS`, default 500; `LOAD_APPOINTMENTS`, default 1,000,000) on
+  every start, which takes about 4 minutes with the history; `pnpm load:seed` does the
   same against any database. The smoke scenario can run in CI later; the others are run by hand, because a shared CI
   runner gives numbers that cannot be compared.
 - **Caveat written next to every result**: the dev box is shared and k6 runs on the same machine as the API, so the

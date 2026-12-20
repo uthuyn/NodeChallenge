@@ -2,6 +2,8 @@ export {
   DATABASE_WORKER_ID,
   decodeSnowflake,
   encodeSnowflake,
+  formatReference,
+  parseReference,
   IdsModule,
   ReferenceGenerator,
   SNOWFLAKE_EPOCH,

@@ -59,6 +59,6 @@ test('books an oil change in Berlin through the real API', async ({ page }) => {
   await page.getByRole('button', { name: 'Confirm booking' }).click();
   await expect(page.getByRole('heading', { name: 'Booking confirmed' })).toBeVisible();
   await expect(page.getByText('Booking reference')).toBeVisible();
-  await expect(page.getByText(/^\d{15,19}$/)).toBeVisible(); // a Snowflake id (D-36)
+  await expect(page.getByText(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/)).toBeVisible(); // D-46
   await a11y(page);
 });

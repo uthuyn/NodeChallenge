@@ -33,14 +33,15 @@ export interface World {
   /** engine; engine + tyres; tyres. */
   technicians: [string, string, string];
   otherDealershipTechnicianId: string;
+  otherDealershipBayId: string;
   bays: [string, string];
   /** Full service: 90 min, engine. */
   fullServiceId: string;
   /** EV battery check: 60 min, ev_high_voltage (nobody has it). */
   evCheckId: string;
-  customers: [string, string];
-  /** vehicles[0] belongs to customers[0], vehicles[1] to customers[1]. */
-  vehicles: [string, string];
+  customers: [string, string, string];
+  /** vehicles[i] belongs to customers[i]. */
+  vehicles: [string, string, string];
 }
 
 export async function createWorld(prisma: PrismaService): Promise<World> {
@@ -79,9 +80,10 @@ export async function createWorld(prisma: PrismaService): Promise<World> {
     await technician(dealershipId, ['tyres']),
   ];
   const otherDealershipTechnicianId = await technician(otherDealershipId, ['engine']);
-  const bay = async (name: string) =>
-    (await prisma.wksServiceBay.create({ data: { id: id(), dealershipId, name } })).id;
+  const bay = async (name: string, dealer = dealershipId) =>
+    (await prisma.wksServiceBay.create({ data: { id: id(), dealershipId: dealer, name } })).id;
   const bays: World['bays'] = [await bay('Bay 1'), await bay('Bay 2')];
+  const otherDealershipBayId = await bay('Bay 1', otherDealershipId);
 
   const serviceType = async (code: string, durationMinutes: number, requiredSkillCode: string) =>
     (
@@ -116,17 +118,19 @@ export async function createWorld(prisma: PrismaService): Promise<World> {
   };
   const [c1, v1] = await customer();
   const [c2, v2] = await customer();
+  const [c3, v3] = await customer();
 
   return {
     dealershipId,
     otherDealershipId,
     technicians,
     otherDealershipTechnicianId,
+    otherDealershipBayId,
     bays,
     fullServiceId,
     evCheckId,
-    customers: [c1, c2],
-    vehicles: [v1, v2],
+    customers: [c1, c2, c3],
+    vehicles: [v1, v2, v3],
   };
 }
 
@@ -167,6 +171,13 @@ export const booking = (w: World, start: string, extra: Record<string, unknown> 
   start,
   ...extra,
 });
+
+/**
+ * A confirm body (D-41: confirm requires the pair): technician 1 and bay 1, the pair a preview of an empty day
+ * proposes for a full service (BR-SCH-07). `extra` may name another pair.
+ */
+export const pinned = (w: World, start: string, extra: Record<string, unknown> = {}) =>
+  booking(w, start, { technicianId: w.technicians[0], serviceBayId: w.bays[0], ...extra });
 
 export const confirm = (app: NestFastifyApplication, body: object, key: string = uuidv7()) =>
   app.inject({ method: 'POST', url: '/v1/sch/appointments', headers: { 'idempotency-key': key }, payload: body });

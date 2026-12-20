@@ -113,7 +113,7 @@ Settings are validated at start-up; a wrong value stops the process with a messa
 What the backend tests prove:
 - **Every business rule has a test named after it** (`BR-SCH-04 …`), and a test fails when a rule in the docs has
   none ([business rules](docs/modules/sch/business-rules.md)).
-- **No double booking under concurrency**: many parallel confirms for one slot give exactly one `201`
+- **No double booking under concurrency**: many parallel confirms for one slot give exactly one booking
   ([concurrency.e2e.test.ts](HubCore/apps/scheduler-api/test/e2e/concurrency.e2e.test.ts)); the database's exclusion
   constraints are tested on their own as the second guard.
 - **Time is handled at the edges**: opening hours in the dealership's time zone, including daylight-saving days and
@@ -240,18 +240,19 @@ PostgreSQL, so they hold across any number of API instances (nothing depends on 
 
 | Layer | Technology | What it does |
 |---|---|---|
-| 1. Serialise per resource | `pg_advisory_xact_lock` on the technician id and the bay id, taken **in sorted order** | Confirms for the same technician or bay wait for each other; confirms for other resources run in parallel. Sorted order means two confirms can never deadlock. The locks end with the transaction. |
-| 2. Re-check under the lock | The overlap rules (BR-SCH-04/05) run again on bookings read **after** the lock, in the same transaction as the insert | What preview saw may be stale; the decision is made on fresh data. Half-open ranges `[start, end)`: back-to-back bookings are allowed. |
-| 3. The database refuses overlaps | **Exclusion constraints** (`btree_gist`): no two confirmed rows may have the same technician (or bay) and overlapping `tstzrange(start_at, end_at, '[)')` | Even a bug in layers 1–2, a second code path or a manual insert cannot store an overlap. A violation (SQLSTATE `23P01`) is treated as a lost race. |
+| 1. Serialise per resource | `pg_advisory_xact_lock` on the technician id, the bay id and the vehicle id, taken **in sorted order** | Confirms for the same technician or bay wait for each other; confirms for other resources run in parallel. Sorted order means two confirms can never deadlock. The locks end with the transaction. |
+| 2. Check under the lock | The overlap rules (BR-SCH-04/05, and BR-SCH-16 for the vehicle) run on bookings read **after** the lock, in the same transaction as the insert; references and time are checked once before it (D-44) | What preview saw may be stale; the decision is made on fresh data. Half-open ranges `[start, end)`: back-to-back bookings are allowed. |
+| 3. The database refuses overlaps | **Exclusion constraints** (`btree_gist`): no two confirmed rows may have the same technician (or bay, or vehicle) and overlapping `tstzrange(start_at, end_at, '[)')` | Even a bug in layers 1–2, a second code path or a manual insert cannot store an overlap. A violation (SQLSTATE `23P01`) is treated as a lost race. |
 
-A lost race is retried up to three times with the next free pair (automatic pick, BR-SCH-07), then answered with
-`409 sch.resource_unavailable` and a suggestion, or `sch.no_technician_free` when nobody is free any more. Cancelled
+Confirm books exactly the technician and bay the user saw in the preview (D-41). A lost race is answered with
+`409 sch.resource_unavailable` and a suggestion for the same start; the UI previews again, or asks for another time
+when nobody is free. Cancelled
 appointments are outside the constraints, so cancelling frees the slot at once.
 
 | | Where |
 |---|---|
 | Code | Layers 1 and 3 in action: [`prisma-appointment.repository.ts`](HubCore/libs/modules/sch/src/data/prisma-appointment.repository.ts) (`lockResources`, the insert, `23P01` → lost race). Layer 2 and the retry: `confirm` in [`booking.service.ts`](HubCore/libs/modules/sch/src/domain/booking.service.ts). The constraints: [migration `cat_sch_constraints`](HubCore/prisma/migrations/20261219015200_cat_sch_constraints/migration.sql) |
-| Tests | [`concurrency.e2e.test.ts`](HubCore/apps/scheduler-api/test/e2e/concurrency.e2e.test.ts): **50 confirms at once** for one technician and bay → exactly one `201`, 49 × `409` with a suggestion; 50 automatic confirms for 2 technicians and 2 bays → two win, never sharing one; one key sent 50 times → one booking. [`appointment-constraints.test.ts`](HubCore/libs/modules/sch/test/appointment-constraints.test.ts): the database itself refuses overlaps and allows back-to-back. [`booking.service.test.ts`](HubCore/libs/modules/sch/test/unit/booking.service.test.ts): the retry after a lost race |
+| Tests | [`concurrency.e2e.test.ts`](HubCore/apps/scheduler-api/test/e2e/concurrency.e2e.test.ts): **50 confirms at once** for one technician and bay, from two customers → one booking: the winner's 25 identical requests all get it back (`201`, same id, D-42), the other customer's 25 get `409` with a suggestion; 50 confirms over three overlapping technician/bay pairs → at most two win, never sharing a technician or bay; one key sent 50 times → one booking. [`appointment-constraints.test.ts`](HubCore/libs/modules/sch/test/appointment-constraints.test.ts): the database itself refuses overlaps and allows back-to-back. [`booking.service.test.ts`](HubCore/libs/modules/sch/test/unit/booking.service.test.ts): a race lost at the constraint answers `409` with a suggestion |
 | Under load | 200 users racing for five overlapping slots for 5 minutes (57,013 lost races) left 0 overlaps, as did every other load run ([load-test results](docs/project/load-test-results.md)) |
 
 ### Idempotent confirm
@@ -265,15 +266,15 @@ A network retry or a double click must not book twice. `POST /v1/sch/appointment
   `409 core.idempotency_request_in_progress` with `Retry-After: 1`.
 - A failed request (for example a `409` conflict) releases the claim, so a retry is decided again on fresh data.
 - **Crash-safe**: the stored response is written just after the booking commits, so a crash in that moment would
-  lose it. The appointment therefore also stores the key that created it, in the same insert, with a **unique index**
-  (`sch_appointment.idempotency_key`). A retry then finds that appointment and returns it (a different body with the
-  same key is still refused), and even two such retries racing cannot book twice: the loser's insert fails on the
-  index and it answers with the winner's appointment.
+  lose it. A retry then finds its technician and bay taken, but by a confirmed appointment with **exactly its own
+  values** (customer, vehicle, service type, technician, bay, start): its own booking, returned with `201` (D-42).
+  The exclusion constraints allow only one such row, so even racing retries, or the same booking sent from two tabs
+  with different keys, end with one booking. The lookup runs only when confirm is refused.
 
-Code: [`idempotency.ts`](HubCore/libs/plt/http/src/idempotency.ts) (claim, replay, release) and `book` / `replay` in
-[`booking.service.ts`](HubCore/libs/modules/sch/src/domain/booking.service.ts) (the key on the appointment). Tests:
+Code: [`idempotency.ts`](HubCore/libs/plt/http/src/idempotency.ts) (claim, replay, release) and `book` / `ownBooking` in
+[`booking.service.ts`](HubCore/libs/modules/sch/src/domain/booking.service.ts) (the content match). Tests:
 the `BR-SCH-10` block in [`booking.e2e.test.ts`](HubCore/apps/scheduler-api/test/e2e/booking.e2e.test.ts) (replay,
-different body, missing key, lost response, unique key, release after a failure) and the 50-at-once race in
+different body, missing key, lost response, same booking with a new key, release after a failure) and the 50-at-once race in
 [`concurrency.e2e.test.ts`](HubCore/apps/scheduler-api/test/e2e/concurrency.e2e.test.ts).
 
 ### Security
@@ -295,32 +296,32 @@ first item of the expansion plan's phase 1). Without Redis, each instance counts
 | Choice | Effect |
 |---|---|
 | **Fastify** under NestJS (not Express) | Lower per-request overhead of the HTTP layer |
-| **Preview never writes or locks** | The frequent call (about 20 previews per booking) is read-only; only confirm takes locks, and only on two ids |
-| **Narrow locks** | One technician and one bay, not the dealership: a busy site's other technicians book in parallel |
-| **Indexes for the hot queries** | `(dealership_id, start_at, id)` serves the list and its keyset paging; the exclusion constraints keep GiST indexes on (technician, time range) and (bay, time range) |
+| **Preview never writes or locks** | The frequent call (about 20 previews per booking) is read-only; only confirm takes locks, and only on three ids (technician, bay, vehicle) |
+| **Narrow locks** | One technician, one bay and one vehicle, not the dealership: a busy site's other technicians book in parallel |
+| **Indexes for the hot queries** | A GiST index on (dealership, time range) of confirmed bookings serves the bookings read of every preview and confirm: it reads only the overlapping rows, however long the history (12 rows in 0.18 ms on 1 million appointments, D-45); `(dealership_id, start_at, id)` serves the list and its keyset paging; the exclusion constraints keep GiST indexes on (technician, range), (bay, range) and (vehicle, range) |
 | **Keyset paging** | Lists use a cursor on `(start, id)`, never `OFFSET`: page 100 costs the same as page 1 |
 | **Batch lookups for names** | A list page asks each owner module once (`techniciansByIds`, …), not once per appointment: no N+1 queries |
 | **Cache for reference data** | Dealerships and service types cached for 5 minutes (Redis when configured, else in memory); availability is never cached |
 | **Work off the request path** | Events and customer notifications go through the outbox and a relay (worker with Kafka, or in-process), so a booking does not wait for them |
 | **Bounded connection pool** | `DB_POOL_MAX` (default 10) per process, sized against PostgreSQL's `max_connections` |
 
-**Measured with k6** on one instance (API 1 CPU, 1 GB; PostgreSQL 2 CPUs, 1 GB; 503 dealerships), indicative because
+**Measured with k6** on one instance (API 1 CPU, 1 GB; PostgreSQL 2 CPUs, 1 GB; 503 dealerships, **1,000,000 past appointments**), indicative because
 the dev box is shared ([plan](docs/project/load-test-plan.md), [results](docs/project/load-test-results.md)):
 
 All rates are requests per second across all endpoints; *offered* is what k6 sent, *served* what the API answered.
 
 | Load | Offered req/s | Served req/s | Preview p95 | Confirm p95 | Failed |
 |---|---|---|---|---|---|
-| Phase 1, 10 min | 65 | 65.7 | 9.3 ms | 45.0 ms | 0 |
-| Phase 1, 30-minute soak | 65 | 65.3 | 10.0 ms | 46.8 ms | 0; memory flat, outbox lag < 0.5 s |
-| Phase 1 with Kafka, RabbitMQ, Redis | 65 | 65.7 | 13.5 ms | 56.0 ms | 0; every event published, 98.6 % cache hits |
-| Highest load within the targets | 250 | 249.6 | 177 ms | 282 ms | 0 |
-| Ceiling of one instance | 350–1,300 | 277–303 | 0.7–1.8 s | 1.7–5.3 s | 0 |
+| Phase 1, 10 min | 65 | 65.6 | 8.6 ms | 41.6 ms | 0 |
+| Phase 1, 30-minute soak | 65 | 65.3 | 9.0 ms | 42.2 ms | 0; memory flat, outbox lag < 0.5 s |
+| Phase 1 with Kafka, RabbitMQ, Redis | 65 | 65.6 | 11.5 ms | 51.6 ms | 0; outbox never more than 2 events behind |
+| Highest load within the targets | 250 | 251.5 | 142 ms | 191 ms | 0 |
+| Ceiling of one instance | 350–1,300 | 279–312 | 0.6–1.8 s | 1.5–4.9 s | 0 |
 
-Targets: preview p95 under 150 ms, confirm p95 under 300 ms. **0 double bookings in all 18 runs**, including 200 users
-fighting over 5 slots (163 won, 53,085 lost races). At the ceiling the API's single CPU is full while PostgreSQL uses
-about two thirds of its two cores, so the next step is more API instances (the expansion plan does this before phase 2),
-not a bigger database.
+Targets: preview p95 under 150 ms, confirm p95 under 300 ms. **0 double bookings in all 19 runs** (technician, bay and
+car), including 200 users fighting over 5 slots (120 won, 20,072 lost races). At the ceiling the API's single CPU is
+full while PostgreSQL uses about two thirds to three quarters of its two cores, so the next step is more API instances
+(the expansion plan does this before phase 2), not a bigger database.
 
 The full design, with assumptions, data model, sequence diagrams, technology choices and their reasons, is in the
 [System Design Document](docs/architecture/system-design.md); 14 [ADRs](docs/architecture/adr/README.md) record the

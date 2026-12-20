@@ -21,8 +21,6 @@ docs/
 └─ project/                   how the work was run (not system docs)
    ├─ plan.md                 implementation plan and order of work
    ├─ load-test-results.md    k6 results: one instance, every phase, knee, spike, soak
-   ├─ video-plan.md           plan for the 5–10 minute video: parts, timings, proofs on screen
-   ├─ video-script.md         the spoken script, with screen actions and tested live commands
    ├─ load-test-plan.md       k6 load tests: scenarios, data, targets, limits
    ├─ decisions.md            decision log (D-nn) and open questions
    └─ ai-log.md               AI collaboration log (feeds the README narrative)

@@ -28,7 +28,7 @@ Two customers can confirm the same technician or bay for overlapping times at th
 | **Advisory transaction locks on technician id and bay id + exclusion constraints** | Narrow locks inside `sch`; database is the final guard | Raw SQL; lock order must be fixed |
 
 ## Decision
-In the confirm transaction, `sch` takes `pg_advisory_xact_lock` on a hash of the chosen **technician id** and **bay id**, always **in sorted order** (no deadlocks), re-checks overlaps in `sch_appointment`, then inserts. As the final guard, `sch_appointment` has two **exclusion constraints** (`btree_gist`): no two `confirmed` rows may share a technician, or a bay, with overlapping `tstzrange(start_at, end_at, '[)')`. A constraint violation is mapped to the same `409 sch.resource_unavailable`.
+In the confirm transaction, `sch` takes `pg_advisory_xact_lock` on a hash of the chosen **technician id** and **bay id** (and the **vehicle id**, D-43), always **in sorted order** (no deadlocks), re-checks overlaps in `sch_appointment`, then inserts. As the final guard, `sch_appointment` has **exclusion constraints** (`btree_gist`): no two `confirmed` rows may share a technician, a bay or (since D-43) a vehicle, with overlapping `tstzrange(start_at, end_at, '[)')`. A constraint violation is mapped to the same `409 sch.resource_unavailable`.
 
 ## Consequences
 **Positive**

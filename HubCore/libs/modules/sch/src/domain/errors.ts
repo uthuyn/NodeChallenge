@@ -14,6 +14,7 @@ export const SCH_ERRORS = defineErrors('sch', {
     status: 409,
     message: 'The technician or service bay was booked by someone else.',
   },
+  'sch.vehicle_already_booked': { status: 409, message: 'This vehicle already has an appointment at this time.' },
   'sch.appointment_already_started': {
     status: 422,
     message: 'An appointment that has started cannot be cancelled.',

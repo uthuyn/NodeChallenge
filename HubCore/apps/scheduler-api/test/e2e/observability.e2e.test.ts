@@ -12,7 +12,7 @@ import { HealthModule } from '@plt/health';
 import { createTestApp, eventually, startTestDb, type TestDb } from '@plt/testing';
 import { FixedClock } from '@plt/time';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { booking, confirm, createWorld, NOW, preview, type World } from './world.js';
+import { booking, confirm, createWorld, NOW, pinned, preview, type World } from './world.js';
 
 const WEB_ORIGIN = 'http://localhost:5173';
 const lines: Array<Record<string, unknown>> = [];
@@ -54,7 +54,7 @@ describe('logs', () => {
       method: 'POST',
       url: '/v1/sch/appointments',
       headers: { 'idempotency-key': crypto.randomUUID(), 'x-request-id': traceId },
-      payload: booking(world, '2027-01-05T09:00:00Z'),
+      payload: pinned(world, '2027-01-05T09:00:00Z'),
     });
     expect(res.statusCode).toBe(201);
     await eventually(() =>
@@ -81,11 +81,13 @@ describe('logs', () => {
   });
 
   it('a refused booking is logged with the rule code', async () => {
-    const res = await confirm(app, booking(world, '2027-01-05T09:00:00Z', { serviceTypeId: world.evCheckId }));
-    expect(res.json().code).toBe('sch.no_qualified_technician');
+    // The first test booked technician 1 and bay 1 at this time; another customer asks for the same pair.
+    const other = { customerId: world.customers[1], vehicleId: world.vehicles[1] };
+    const res = await confirm(app, pinned(world, '2027-01-05T09:00:00Z', other));
+    expect(res.json().code).toBe('sch.resource_unavailable');
     await eventually(() =>
       expect(lines).toContainEqual(
-        expect.objectContaining({ msg: 'booking refused', outcome: 'conflict', code: 'sch.no_qualified_technician' }),
+        expect.objectContaining({ msg: 'booking refused', outcome: 'conflict', code: 'sch.resource_unavailable' }),
       ),
     );
   });
@@ -94,12 +96,12 @@ describe('logs', () => {
 describe('metrics', () => {
   it('counts bookings by outcome, previews, request durations per route, and outbox backlog', async () => {
     const before = await metric('sch_bookings_total', 'outcome="confirmed"');
-    await confirm(app, booking(world, '2027-01-06T09:00:00Z'));
+    await confirm(app, pinned(world, '2027-01-06T09:00:00Z'));
     // Nobody at this dealership can do the EV check: a preview that is not valid.
     await preview(app, booking(world, '2027-01-06T09:00:00Z', { serviceTypeId: world.evCheckId }));
     expect(await metric('sch_bookings_total', 'outcome="confirmed"')).toBe(before + 1);
     expect(await metric('sch_bookings_total', 'outcome="conflict"')).toBeGreaterThanOrEqual(1);
-    expect(await metric('sch_booking_conflicts_total', 'code="sch.no_qualified_technician"')).toBeGreaterThanOrEqual(1);
+    expect(await metric('sch_booking_conflicts_total', 'code="sch.resource_unavailable"')).toBeGreaterThanOrEqual(1);
     expect(await metric('sch_preview_total', 'valid="false"')).toBe(1);
     expect(
       await metric(

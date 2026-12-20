@@ -12,6 +12,7 @@ import {
   type Slot,
   slotFor,
   startTimeProblem,
+  vehicleProblem,
   type StartTimeOptions,
 } from './availability.rules.js';
 import type { BookingProblem } from './errors.js';
@@ -26,6 +27,9 @@ export interface BookingRequest {
   technicianId?: string | undefined;
   serviceBayId?: string | undefined;
 }
+
+/** Confirm books exactly the pair the user saw in the preview; the server never picks on confirm (D-41). */
+export type ConfirmRequest = BookingRequest & { technicianId: string; serviceBayId: string };
 
 export interface BookingContext {
   now: Date;
@@ -42,7 +46,7 @@ export interface BookingContext {
   /** Looked up only when requested: undefined = not requested, null = not found. */
   requestedTechnician?: TechnicianInfo | null;
   requestedServiceBay?: ServiceBayInfo | null;
-  /** Appointments of the dealership that may overlap the slot (the rules filter again). */
+  /** Appointments of the dealership, and of the vehicle anywhere, that may overlap the slot (the rules filter again). */
   booked: BookedSlot[];
 }
 
@@ -89,32 +93,54 @@ function referenceProblems(req: BookingRequest, ctx: BookingContext): BookingPro
   return problems;
 }
 
+/** References and time passed: the slot to check availability for. */
+export type RequestCheck = { valid: true; slot: Slot } | { valid: false; problems: BookingProblem[]; slot?: Slot };
+
 /**
- * Order of checks: references (12, 03) → time (01, 13, 02) → resources (03, 04, 05, 07, 09). Later checks need the
- * earlier ones to pass (no slot without a service type, no availability for a time that cannot be booked), so each
- * stage reports all of its own problems and stops the check if it has any.
+ * What does not depend on other bookings: references (12, 03) → time (01, 13, 02). Each stage reports all of its own
+ * problems and stops the check if it has any (no slot without a service type, no time check for unknown ids).
  */
-export function checkBooking(req: BookingRequest, ctx: BookingContext): BookingCheck {
+export function checkRequest(req: BookingRequest, ctx: BookingContext): RequestCheck {
   const references = referenceProblems(req, ctx);
   if (references.length > 0 || !ctx.dealership || !ctx.serviceType) {
     return { valid: false, problems: references };
   }
-
   const slot = slotFor(req.start, ctx.serviceType.durationMinutes);
   const timeProblems = [
     startTimeProblem(req.start, ctx.now, ctx.dealership.timeZone, ctx.options ?? DEFAULT_START_TIME_OPTIONS),
     openingHoursProblem(slot, ctx.dealership),
   ].filter((p): p is BookingProblem => p !== null);
-  if (timeProblems.length > 0) return { valid: false, problems: timeProblems, slot };
+  return timeProblems.length > 0 ? { valid: false, problems: timeProblems, slot } : { valid: true, slot };
+}
+
+/**
+ * What depends on other bookings: vehicle (16) → resources (03, 04, 05, 07, 09), on `booked`. Confirm runs only this
+ * part under the lock (D-44); call it only after `checkRequest` passed (it needs the service type).
+ */
+export function checkAvailability(
+  req: BookingRequest,
+  ctx: BookingContext,
+  slot: Slot,
+  booked: readonly BookedSlot[],
+): BookingCheck {
+  // BR-SCH-16 before the resources: another team does not help a car that is already booked.
+  const vehicle = vehicleProblem(req.vehicleId, slot, booked);
+  if (vehicle) return { valid: false, problems: [vehicle], slot };
 
   const result = assignResources({
     dealershipId: req.dealershipId,
-    skillCode: ctx.serviceType.requiredSkillCode,
+    skillCode: ctx.serviceType!.requiredSkillCode,
     slot,
     qualifiedTechnicians: ctx.qualifiedTechnicians,
     serviceBays: ctx.serviceBays,
-    busy: busyResources(slot, ctx.booked),
+    busy: busyResources(slot, booked),
     requested: { technicianId: req.technicianId, serviceBayId: req.serviceBayId },
   });
   return result.ok ? { valid: true, assignment: result.assignment } : { valid: false, problems: result.problems, slot };
+}
+
+/** The whole check on the context's bookings (preview, suggestions): `checkRequest`, then `checkAvailability`. */
+export function checkBooking(req: BookingRequest, ctx: BookingContext): BookingCheck {
+  const request = checkRequest(req, ctx);
+  return request.valid ? checkAvailability(req, ctx, request.slot, ctx.booked) : request;
 }

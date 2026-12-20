@@ -76,9 +76,11 @@ describe('booking wizard', () => {
 
     await user.click(screen.getByRole('button', { name: 'Confirm booking' }));
     await screen.findByRole('heading', { name: 'Booking confirmed' });
-    // The booking reference (a Snowflake id, D-36) is shown under the heading, not the technical UUID.
+    // The booking reference (a Snowflake id as 12 Base32 characters, D-36/D-46) is shown under the heading, not the UUID.
     expect(screen.getByText('Booking reference')).toBeInTheDocument();
-    expect(screen.getByTestId('booking-reference').textContent).toMatch(/^\d{15,19}$/);
+    expect(screen.getByTestId('booking-reference').textContent).toMatch(
+      /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/,
+    );
     expect(screen.queryByText(/019b0000-/)).not.toBeInTheDocument();
     expect(await a11yViolations(container)).toEqual([]);
 

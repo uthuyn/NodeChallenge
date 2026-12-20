@@ -4,6 +4,7 @@ import { messageFor } from './booking-errors';
 describe('error messages by code', () => {
   it('maps the sch codes to friendly text, using params where the code has variants', () => {
     expect(messageFor({ code: 'sch.no_technician_free', message: 'x' })).toMatch(/No technician is free/);
+    expect(messageFor({ code: 'sch.vehicle_already_booked', message: 'x' })).toMatch(/already has an appointment/);
     expect(messageFor({ code: 'sch.start_time_not_allowed', message: 'x', params: { reason: 'in_past' } })).toMatch(
       /already passed/,
     );

@@ -76,7 +76,7 @@ integrations ──► plt
 - **Foreign keys across modules are kept while all modules share one database** (D-24), only in the allowed directions (`sch` → `dlr`/`wks`/`cat`/`cus`, `wks` → `dlr`, `cat` → `wks`) and always `ON DELETE RESTRICT`. Code still validates cross-module references through ports and never reads or writes another module's tables; Prisma back-relation fields on the referenced model are named with the owner's prefix (`DlrDealership.wksTechnicians`) and are never queried. When a module moves to its own service, its cross-module keys are dropped first. Foreign keys inside a module are expected.
 - Every table that belongs to a dealership carries `dealership_id` (future partition key).
 - Audit columns on mutable tables: `created_at`, `updated_at`, `version`.
-- Raw SQL only in `data/`, with a comment and a test (exclusion constraints, advisory locks).
+- Raw SQL only in `data/`, with a comment and a test (exclusion constraints, advisory locks, range queries).
 - Migrations are reviewed with the module doc: a table change updates `docs/modules/<prefix>/README.md` in the same commit.
 
 ## 5. API style
@@ -88,7 +88,7 @@ integrations ──► plt
 - Unknown fields and unknown query parameters are rejected (`400 core.invalid_input`).
 - Creating endpoints that cost money or resources require `Idempotency-Key`.
 - Headers: `X-Request-Id` in and out, `Location` on `201`, `Retry-After` on `409 core.idempotency_request_in_progress`, `429 core.rate_limited` and `503`, `X-RateLimit-Limit`/`-Remaining`/`-Reset` on rate-limited routes, `Idempotent-Replayed: true` on a replayed response.
-- Idempotency (D-25): `@Idempotent()` from `@plt/http` on the route. Only successful responses are stored (24 h); a failed request releases its key, so the retry runs again. The stored response is written after the work commits, so a resource whose creation must never repeat also stores the key in its own row, in the same transaction, with a unique index (`sch_appointment.idempotency_key`, D-35).
+- Idempotency (D-25): `@Idempotent()` from `@plt/http` on the route. Only successful responses are stored (24 h); a failed request releases its key, so the retry runs again. The stored response is written after the work commits, so a resource whose creation must never repeat also needs its own guard for that moment: confirm recognises its own earlier booking by content (D-42).
 - Errors: [errors.md](errors.md).
 - Contract: OpenAPI generated from the Zod DTOs, browsable in Scalar at `/docs`; changes inside `/v1` are additive only.
 

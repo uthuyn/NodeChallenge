@@ -1,6 +1,6 @@
 /**
  * BookingService with in-memory ports: the confirm paths a real race rarely hits on demand
- * (automatic pick moving after the lock, an exclusion violation, giving up after three attempts).
+ * (the pair taken after the preview, an exclusion violation).
  */
 import { loadConfig } from '@plt/config';
 import { ReferenceGenerator } from '@plt/ids';
@@ -23,7 +23,7 @@ import {
   ServiceCatalog,
   WorkshopDirectory,
 } from '../../src/domain/ports/directories.js';
-import { bay, booked, dealership, fullService, NOW, request, technician } from './fixtures.js';
+import { bay, booked, confirmRequest, dealership, fullService, NOW, technician } from './fixtures.js';
 
 /** Every port call is recorded (`calls`), so tests can pin how often the owner modules are asked. */
 class Directories {
@@ -99,7 +99,13 @@ class ScriptedRepository extends AppointmentRepository {
     super();
   }
   findById = async () => null;
-  findByIdempotencyKey = async () => null;
+  /** What `findConfirmed` answers: the request's own earlier booking, when a test sets one (D-42). */
+  own: Appointment | null = null;
+  matches: unknown[] = [];
+  findConfirmed: AppointmentRepository['findConfirmed'] = async (m) => {
+    this.matches.push(m);
+    return this.own;
+  };
   list: AppointmentRepository['list'] = async () => [];
   outside: BookedSlot[] = [];
   booked = async () => this.outside;
@@ -153,59 +159,68 @@ const service = (repo: AppointmentRepository, d = new Directories()) => {
 
 const slot = ['2027-01-12T09:00:00Z', '2027-01-12T10:30:00Z'] as const;
 
+/** A confirmed appointment with the values of `confirmRequest()`. */
+const ownRow: Appointment = {
+  id: 'a-1',
+  reference: '1001',
+  dealershipId: 'd-london',
+  customerId: 'c-1',
+  vehicleId: 'v-1',
+  serviceTypeId: 'st-full',
+  technicianId: 't-1',
+  serviceBayId: 'b-1',
+  start: new Date(slot[0]),
+  end: new Date(slot[1]),
+  status: 'confirmed',
+  cancelReason: null,
+  cancelledAt: null,
+  version: 1,
+  createdAt: new Date(NOW),
+  updatedAt: new Date(NOW),
+};
+
 describe('BookingService.confirm', () => {
   it('BR-SCH-06 BR-SCH-15 inserts the locked pair together with one confirmed event', async () => {
     const repo = new ScriptedRepository([[]]);
-    const a = await service(repo).confirm(request());
+    const a = await service(repo).confirm(confirmRequest());
     expect(a).toMatchObject({ technicianId: 't-1', serviceBayId: 'b-1', technician: { name: 'Tech t-1' } });
-    expect(repo.locks).toEqual([['b-1', 't-1']]);
+    expect(repo.locks).toEqual([['b-1', 't-1', 'v-1']]); // technician, bay and vehicle (BR-SCH-16)
     expect(repo.inserted).toHaveLength(1);
     expect(repo.inserted[0]!.events.map((e) => e.type)).toEqual(['sch.appointment.confirmed']);
   });
 
-  it('BR-SCH-07 BR-SCH-09 when the automatic pick was taken before the lock, retries with the next free pair', async () => {
-    // Transaction 1 sees t-1 and b-1 taken after locking; transaction 2 locks the new pair and books it.
-    const taken = [booked('t-1', 'b-1', ...slot)];
-    const repo = new ScriptedRepository([taken, taken]);
-    const a = await service(repo).confirm(request());
-    expect(repo.locks).toEqual([
-      ['b-1', 't-1'],
-      ['b-2', 't-2'],
-    ]);
-    expect(a).toMatchObject({ technicianId: 't-2', serviceBayId: 'b-2' });
-  });
-
-  it('BR-SCH-06 an exclusion violation is treated as a lost race and retried', async () => {
+  it('BR-SCH-06 BR-SCH-09 an exclusion violation answers resource_unavailable with a suggestion, never another pair', async () => {
+    // The insert hits the constraint; the bookings read afterwards show t-1 and b-1 taken.
     const repo = new ScriptedRepository([[], [booked('t-1', 'b-1', ...slot)]], [0]);
-    const a = await service(repo).confirm(request());
-    expect(repo.transactions).toBe(2);
-    expect(a).toMatchObject({ technicianId: 't-2', serviceBayId: 'b-2' });
-  });
-
-  it('BR-SCH-09 gives up after three attempts with resource_unavailable', async () => {
-    const repo = new ScriptedRepository([[], [], [], []], [0, 1, 2]);
     const error = await service(repo)
-      .confirm(request())
+      .confirm(confirmRequest())
       .catch((e: unknown) => e);
-    expect(repo.transactions).toBe(3);
+    expect(repo.transactions).toBe(1);
+    expect(repo.inserted).toHaveLength(0);
     expect(error).toBeInstanceOf(DomainError);
-    expect(error).toMatchObject({ code: 'sch.resource_unavailable' });
+    expect(error).toMatchObject({
+      code: 'sch.resource_unavailable',
+      params: { technicianId: 't-1', suggestion: { technicianId: 't-2', serviceBayId: 'b-2' } },
+    });
   });
 
-  it('BR-SCH-04 an automatic pick that loses its last race to a full house says no_technician_free, not a conflict', async () => {
-    // Three lost inserts; after the last one both technicians and bays are booked.
-    const full = [booked('t-1', 'b-1', ...slot), booked('t-2', 'b-2', ...slot)];
-    const repo = new ScriptedRepository([[], [], [], full], [0, 1, 2]);
+  it('BR-SCH-09 an exclusion violation whose booking is gone again is still a lost race', async () => {
+    // The overlapping booking was cancelled before the re-read: the client is told to preview again.
+    const repo = new ScriptedRepository([[]], [0]);
     const error = await service(repo)
-      .confirm(request())
+      .confirm(confirmRequest())
       .catch((e: unknown) => e);
-    expect(error).toMatchObject({ code: 'sch.no_technician_free' });
+    expect(repo.inserted).toHaveLength(0);
+    expect(error).toMatchObject({
+      code: 'sch.resource_unavailable',
+      params: { suggestion: { technicianId: 't-1', serviceBayId: 'b-1' } },
+    });
   });
 
   it('BR-SCH-09 a requested pair taken under the lock is rejected with a suggestion, not silently swapped', async () => {
     const repo = new ScriptedRepository([[booked('t-1', 'b-1', ...slot)]]);
     const error = await service(repo)
-      .confirm(request({ technicianId: 't-1', serviceBayId: 'b-1' }))
+      .confirm(confirmRequest())
       .catch((e: unknown) => e);
     expect(error).toMatchObject({
       code: 'sch.resource_unavailable',
@@ -214,10 +229,72 @@ describe('BookingService.confirm', () => {
     expect(repo.inserted).toHaveLength(0);
   });
 
+  it('BR-SCH-10 a pair taken by this very booking returns that booking instead of a conflict (D-42)', async () => {
+    const repo = new ScriptedRepository([[booked('t-1', 'b-1', ...slot)]]);
+    repo.own = { ...ownRow, id: 'a-earlier' };
+    const a = await service(repo).confirm(confirmRequest());
+    expect(a).toMatchObject({ id: 'a-earlier', technicianId: 't-1', serviceBayId: 'b-1' });
+    expect(repo.inserted).toHaveLength(0);
+    expect(repo.matches).toEqual([
+      {
+        dealershipId: 'd-london',
+        customerId: 'c-1',
+        vehicleId: 'v-1',
+        serviceTypeId: 'st-full',
+        technicianId: 't-1',
+        serviceBayId: 'b-1',
+        start: new Date('2027-01-12T09:00:00Z'),
+      },
+    ]);
+  });
+
+  it('BR-SCH-16 a vehicle booked meanwhile is refused under the lock without a suggestion', async () => {
+    const elsewhere = booked('t-9', 'b-9', '2027-01-12T10:00:00Z', '2027-01-12T11:00:00Z', 'confirmed', 'v-1');
+    const repo = new ScriptedRepository([[elsewhere]]);
+    const error = await service(repo)
+      .confirm(confirmRequest())
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 'sch.vehicle_already_booked', params: { vehicleId: 'v-1' } });
+    expect((error as { params: object }).params).not.toHaveProperty('suggestion');
+    expect(repo.inserted).toHaveLength(0);
+  });
+
+  it('BR-SCH-10 BR-SCH-16 its own booking in the way of the vehicle is returned, not refused (D-42)', async () => {
+    const repo = new ScriptedRepository([[booked('t-1', 'b-1', ...slot, 'confirmed', 'v-1')]]);
+    repo.own = ownRow;
+    const a = await service(repo).confirm(confirmRequest());
+    expect(a.id).toBe('a-1');
+    expect(repo.inserted).toHaveLength(0);
+  });
+
+  it('BR-SCH-10 only a taken pair or vehicle looks for its own booking; other refusals do not (D-42)', async () => {
+    const repo = new ScriptedRepository([[]]);
+    await service(repo)
+      .confirm(confirmRequest({ dealershipId: 'd-unknown' }))
+      .catch(() => undefined);
+    expect(repo.matches).toHaveLength(0);
+  });
+
+  it('D-44 confirm reads bookings only under the lock, and never for a request that fails its references or time', async () => {
+    const repo = new ScriptedRepository([[]]);
+    let unlockedReads = 0;
+    repo.booked = async () => {
+      unlockedReads++;
+      return [];
+    };
+    await service(repo).confirm(confirmRequest());
+    expect(unlockedReads).toBe(0);
+    expect(repo.transactions).toBe(1);
+    await service(repo)
+      .confirm(confirmRequest({ start: new Date('2027-01-12T05:00:00Z') })) // before opening
+      .catch(() => undefined);
+    expect(repo.transactions).toBe(1);
+  });
+
   it('BR-SCH-12 an unknown id wins over other problems (404 before 422)', async () => {
     const repo = new ScriptedRepository([[]]);
     const error = await service(repo)
-      .confirm(request({ dealershipId: 'd-unknown' }))
+      .confirm(confirmRequest({ dealershipId: 'd-unknown' }))
       .catch((e: unknown) => e);
     expect(error).toMatchObject({ code: 'core.not_found', params: { resource: 'dealership' } });
     expect(repo.transactions).toBe(0);

@@ -9,11 +9,13 @@ import {
   AppointmentPage,
   AppointmentResponse,
   BookingBody,
+  ConfirmBody,
   CancelBody,
   ListAppointmentsQuery,
   PreviewResponse,
   toAppointmentResponse,
   toBookingRequest,
+  toConfirmRequest,
   toPreviewResponse,
 } from './appointment.dto.js';
 
@@ -45,9 +47,9 @@ export class AppointmentController {
   @ApiOperation({
     summary: 'Confirm a booking',
     description:
-      'Re-checks under a lock and books technician and bay together. Pass the `technicianId` and `serviceBayId` from ' +
-      'the preview to keep them; if they were taken meanwhile the answer is `409 sch.resource_unavailable` with a ' +
-      'new suggestion in `params`. Without them the server picks.',
+      'Books the `technicianId` and `serviceBayId` from the preview (both required, D-41): re-checks under a lock and ' +
+      'books them together, never another pair. If either was taken meanwhile the answer is ' +
+      '`409 sch.resource_unavailable` with a same-start suggestion in `params`; preview again to show it.',
   })
   @ApiOk(AppointmentResponse, {
     status: 201,
@@ -64,10 +66,8 @@ export class AppointmentController {
     'core.invalid_input',
     'core.unreadable_request',
     'core.not_found',
-    'sch.no_qualified_technician',
-    'sch.no_technician_free',
-    'sch.no_service_bay_free',
     'sch.resource_unavailable',
+    'sch.vehicle_already_booked',
     'core.idempotency_key_reused',
     'core.idempotency_request_in_progress',
     'sch.outside_opening_hours',
@@ -75,12 +75,12 @@ export class AppointmentController {
     'core.value_not_allowed',
   )
   async confirm(
-    @Body({ schema: BookingBody }) body: BookingBody,
+    @Body({ schema: ConfirmBody }) body: ConfirmBody,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<AppointmentResponse> {
-    // Checked by @Idempotent() before this runs (present, a UUID); stored with the appointment (D-35).
-    const key = reply.request.headers['idempotency-key'];
-    const appointment = await this.booking.confirm(toBookingRequest(body), typeof key === 'string' ? key : undefined);
+    // The Idempotency-Key is handled by @Idempotent() before this runs (D-25); a retry whose stored answer was lost
+    // gets its booking back from the service by content (D-42).
+    const appointment = await this.booking.confirm(toConfirmRequest(body));
     void reply.header('location', `/v1/sch/appointments/${appointment.id}`);
     return toAppointmentResponse(appointment);
   }

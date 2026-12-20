@@ -2,7 +2,8 @@
  * Demo seed (`pnpm db:seed`): empties the module tables and fills them with synthetic data.
  * Faker runs with a fixed seed and ids come from seedId(), so every run produces the same data and ids.
  * `LOAD_DEALERSHIPS=<n>` (`pnpm load:seed`) adds n load-test dealerships with their staff and 10 customers each
- * (docs/project/load-test-plan.md §3). The demo dealerships and bookings stay; other ids differ from the demo seed,
+ * (docs/project/load-test-plan.md §3), plus `LOAD_APPOINTMENTS` past appointments (default 1,000,000 with load
+ * dealerships, else 0) so load tests run against tables with a history. The demo dealerships and bookings stay; other ids differ from the demo seed,
  * because ids are handed out in order. Run `pnpm db:seed` afterwards to get the demo data back.
  * This script is a composition root like an app: it may call every module's seed function.
  */
@@ -10,7 +11,7 @@ import { en, Faker } from '@faker-js/faker';
 import { seedCatalog } from '@mod/cat';
 import { seedCustomers } from '@mod/cus';
 import { seedDealerships } from '@mod/dlr';
-import { seedAppointments } from '@mod/sch';
+import { type HistoryPair, seedAppointments, seedHistory } from '@mod/sch';
 import { seedWorkshop } from '@mod/wks';
 import { loadConfig } from '@plt/config';
 import { PrismaService, seedId } from '@plt/db';
@@ -30,6 +31,11 @@ function nextTuesday(from: Date): string {
 const loadDealerships = Number(process.env.LOAD_DEALERSHIPS ?? 0);
 if (!Number.isInteger(loadDealerships) || loadDealerships < 0 || loadDealerships > 5000) {
   throw new Error('LOAD_DEALERSHIPS must be a whole number from 0 to 5000');
+}
+
+const loadAppointments = Number(process.env.LOAD_APPOINTMENTS ?? (loadDealerships > 0 ? 1_000_000 : 0));
+if (!Number.isInteger(loadAppointments) || loadAppointments < 0 || loadAppointments > 5_000_000) {
+  throw new Error('LOAD_APPOINTMENTS must be a whole number from 0 to 5000000');
 }
 
 const prisma = new PrismaService(loadConfig(process.env));
@@ -81,6 +87,37 @@ try {
       cancelledAt: d.cancelReason ? new Date() : undefined,
     })),
   );
+
+  // Load-test history: technician i books with bay i of the same dealership, doing the first service the technician
+  // is qualified for; all customers' vehicles take turns. Ends before today, so the future the load test books is free.
+  const pairs: HistoryPair[] = dealerships.flatMap((d) => {
+    const techs = workshop.technicians.filter((t) => t.dealershipId === d.id);
+    const bays = workshop.serviceBays.filter((b) => b.dealershipId === d.id);
+    return techs.slice(0, bays.length).flatMap((t, i) => {
+      const type = serviceTypes.find((s) => t.skills.includes(s.requiredSkillCode));
+      return type
+        ? [
+            {
+              dealershipId: d.id,
+              technicianId: t.id,
+              serviceBayId: bays[i]!.id,
+              serviceTypeId: type.id,
+              durationMinutes: type.durationMinutes,
+            },
+          ]
+        : [];
+    });
+  });
+  const vehicles = customers.flatMap((c) => c.vehicleIds.map((vehicleId) => ({ customerId: c.customerId, vehicleId })));
+  const today = new Date();
+  await seedHistory(prisma, {
+    count: loadAppointments,
+    pairs,
+    vehicles,
+    endBefore: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())),
+    onProgress: (done) =>
+      console.log(`History: ${done.toLocaleString('en')} of ${loadAppointments.toLocaleString('en')}`),
+  });
 
   const counts = {
     dealerships: await prisma.dlrDealership.count(),

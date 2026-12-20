@@ -14,7 +14,7 @@ import { InMemoryJobQueue, JobQueue } from '@plt/jobs';
 import { createTestApp, eventually, startTestDb, type TestDb } from '@plt/testing';
 import { FixedClock } from '@plt/time';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { booking, confirm, createWorld, NOW, type World } from './world.js';
+import { confirm, createWorld, NOW, pinned, type World } from './world.js';
 
 let db: TestDb;
 let app: NestFastifyApplication;
@@ -36,7 +36,7 @@ afterAll(async () => {
 describe('booking events', () => {
   it('BR-SCH-15 a confirm and a cancel each reach the notify-customer job once, with ids only', async () => {
     const handler = app.get(NotifyCustomerHandler);
-    const booked = (await confirm(app, booking(world, '2027-01-05T09:00:00Z'))).json();
+    const booked = (await confirm(app, pinned(world, '2027-01-05T09:00:00Z'))).json();
     await app.inject({ method: 'POST', url: `/v1/sch/appointments/${booked.id}:cancel`, payload: { reason: 'Moved' } });
 
     const relay = app.get(OutboxRelay);
@@ -55,7 +55,7 @@ describe('booking events', () => {
   it('a redelivered event notifies only once (at-least-once delivery, de-duplicated by event id)', async () => {
     const handler = app.get(NotifyCustomerHandler);
     const before = handler.sent.length;
-    const booked = (await confirm(app, booking(world, '2027-01-06T09:00:00Z'))).json();
+    const booked = (await confirm(app, pinned(world, '2027-01-06T09:00:00Z'))).json();
     const row = await app.get(PrismaService).pltOutbox.findFirstOrThrow({ where: { aggregateId: booked.id } });
     await app.get(OutboxRelay).pollOnce();
     // The relay publishes the same row again (e.g. it crashed after publishing, before marking it).

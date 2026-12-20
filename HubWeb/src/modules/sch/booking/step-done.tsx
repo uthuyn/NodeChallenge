@@ -21,7 +21,7 @@ export function StepDone({
         <CheckCircle2 className="size-8" aria-hidden />
         <StepHeading>Booking confirmed</StepHeading>
       </div>
-      {/* The booking reference (a Snowflake id, D-36) is what the customer quotes; the UUID stays technical. */}
+      {/* The booking reference (a Snowflake id as 12 Base32 characters, D-36/D-46) is what the customer quotes; the UUID stays technical. */}
       <dl className="bg-muted/40 rounded-md border px-4 py-3">
         <dt className="text-muted-foreground text-xs font-medium">Booking reference</dt>
         <dd className="font-mono text-lg font-semibold tracking-wide select-all" data-testid="booking-reference">

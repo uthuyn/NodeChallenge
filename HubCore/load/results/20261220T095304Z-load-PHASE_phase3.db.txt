@@ -1,0 +1,9 @@
+-- overlaps (technician, bay), appointments, cancelled, overlaps (vehicle), booked in the run, cancelled in the run
+0,0,1003212,100329,0,3212,329
+-- slowest statements (total ms, calls, mean ms)
+18885,159750,0.12,SELECT technician_id, service_bay_id, vehicle_id, start_at, end_at FROM sch_appointment WHERE status = $5 AND 
+8804,159750,0.06,SELECT "public"."wks_technician"."id", "public"."wks_technician"."dealership_id", "public"."wks_technician"."n
+3153,3209,0.98,INSERT INTO "public"."sch_appointment" ("id","dealership_id","customer_id","vehicle_id","service_type_id","tec
+2973,159750,0.02,SELECT "public"."wks_service_bay"."id", "public"."wks_service_bay"."dealership_id", "public"."wks_service_bay"
+2544,159750,0.02,SELECT "public"."cus_vehicle"."id", "public"."cus_vehicle"."customer_id", "public"."cus_vehicle"."vin", "publi
+2412,163356,0.01,SELECT "public"."cus_customer"."id", "public"."cus_customer"."name", "public"."cus_customer"."email", "public"

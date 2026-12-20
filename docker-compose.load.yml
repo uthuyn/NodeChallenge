@@ -2,7 +2,8 @@
 # Only together with the main file and the `app` profile:
 #   docker compose -f docker-compose.yml -f docker-compose.load.yml --profile app --profile load up -d
 # Adding -f docker-compose.load-full.yml --profile full switches the API to Kafka, RabbitMQ and Redis.
-# The `migrate` service runs the load seed (LOAD_DEALERSHIPS dealerships) on every start: each run starts clean.
+# The `migrate` service runs the load seed (LOAD_DEALERSHIPS dealerships, LOAD_APPOINTMENTS past appointments) on every
+# start: each run starts from the same data.
 
 services:
   postgres:
@@ -29,7 +30,8 @@ services:
   migrate:
     environment:
       LOAD_DEALERSHIPS: ${LOAD_DEALERSHIPS:-500}
-    command: ['sh', '-c', 'pnpm db:migrate && pnpm db:seed']
+      LOAD_APPOINTMENTS: ${LOAD_APPOINTMENTS:-1000000}
+    command: ['sh', '-c', 'pnpm db:migrate && pnpm db:app-role && pnpm db:seed'] # app-role: the API logs in as hub_app (D-40)
 
   api:
     cpus: 1
